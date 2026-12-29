@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: cm-library
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run web:build
+    startCommand: node server/index.mjs
+    healthCheckPath: /v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: PYTHON
+        value: python3
+      # Test deployment uses SQLite on the service's ephemeral filesystem.
+      # Data can be reset when Render restarts or redeploys this free service.
+      - key: DB_PATH
+        value: server/data/library.sqlite
+      - key: EXPO_PUBLIC_API_BASE_URL
+        value: https://cm-library.onrender.com/v1
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      # Password recovery is handled by Supabase Auth. Add these secret values
+      # to the existing Render service's Environment page.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_PASSWORD_RESET_REDIRECT_URL
+        value: https://cm-library.onrender.com/reset-password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SUPERADMIN_USERNAME
+        value: superadmin
+      - key: SUPERADMIN_PASSWORD
+        generateValue: true
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TEMPLATE_NAME
+        sync: false
+      - key: WHATSAPP_PAYMENT_TEMPLATE_NAME
+        sync: false
+      - key: WHATSAPP_TEMPLATE_LANGUAGE
+        value: en
+      - key: WHATSAPP_GRAPH_API_VERSION
+        value: v27.0
