@@ -74,55 +74,63 @@ export const actions: Actions = {
     const adminPassword = (env.ADMIN_PASSWORD ?? '').trim();
     const adminPasswordConfigured = adminPassword.length >= 8;
 
-    let account = isEmail
-      ? await findByEmail(email)
-      : await findByMobile(parsed.data.identifier);
-
+    let account: Awaited<ReturnType<typeof findByEmail>> = undefined;
     let authenticated = false;
+    let token = '';
 
-    // Admin allowlist from ADMIN_EMAILS (+ ADMIN_PASSWORD) can create/promote the super admin.
-    if (isAdminEmail && adminPasswordConfigured && safeEqual(parsed.data.password, adminPassword)) {
-      if (!account) {
-        const id = crypto.randomUUID();
-        const hash = await passwordHash(adminPassword);
-        await db.insert(users).values({
-          id,
-          role: 'super_admin',
-          name: email.split('@')[0] || 'Super Admin',
-          email,
-          passwordHash: hash,
-          active: true,
-        });
-        account = await db.query.users.findFirst({ where: eq(users.id, id) });
-      } else {
-        await db.update(users)
-          .set({ role: 'super_admin', active: true, email: account.email ?? email })
-          .where(eq(users.id, account.id));
-        account = { ...account, role: 'super_admin', active: true };
+    try {
+      account = isEmail
+        ? await findByEmail(email)
+        : await findByMobile(parsed.data.identifier);
+
+      // Admin allowlist from ADMIN_EMAILS (+ ADMIN_PASSWORD) can create/promote the super admin.
+      if (isAdminEmail && adminPasswordConfigured && safeEqual(parsed.data.password, adminPassword)) {
+        if (!account) {
+          const id = crypto.randomUUID();
+          const hash = await passwordHash(adminPassword);
+          await db.insert(users).values({
+            id,
+            role: 'super_admin',
+            name: email.split('@')[0] || 'Super Admin',
+            email,
+            passwordHash: hash,
+            active: true,
+          });
+          account = await db.query.users.findFirst({ where: eq(users.id, id) });
+        } else {
+          await db.update(users)
+            .set({ role: 'super_admin', active: true, email: account.email ?? email })
+            .where(eq(users.id, account.id));
+          account = { ...account, role: 'super_admin', active: true };
+        }
+        authenticated = true;
+      } else if (account && account.active && await passwordVerify(parsed.data.password, account.passwordHash)) {
+        authenticated = true;
+        if (isAdminEmail && account.role !== 'super_admin') {
+          await db.update(users).set({ role: 'super_admin', active: true }).where(eq(users.id, account.id));
+          account = { ...account, role: 'super_admin' };
+        }
       }
-      authenticated = true;
-    } else if (account && account.active && await passwordVerify(parsed.data.password, account.passwordHash)) {
-      authenticated = true;
-      if (isAdminEmail && account.role !== 'super_admin') {
-        await db.update(users).set({ role: 'super_admin', active: true }).where(eq(users.id, account.id));
-        account = { ...account, role: 'super_admin' };
+
+      if (!account || !authenticated) {
+        if (isAdminEmail && !adminPasswordConfigured && !account) {
+          return fail(503, { error: 'Admin login is not configured. Set ADMIN_PASSWORD (8+ characters) in the server environment.' });
+        }
+        return fail(401, { error: 'Account details did not match.' });
       }
+
+      token = await signSession({
+        sub: account.id,
+        role: account.role as 'super_admin' | 'library_admin' | 'student',
+        name: account.name,
+        sessionVersion: account.sessionVersion,
+        mustChangePassword: account.passwordResetRequired,
+      });
+    } catch (cause) {
+      console.error('Login failed:', cause instanceof Error ? cause.message : 'Unknown error');
+      return fail(503, { error: 'Sign-in is temporarily unavailable. Please try again in a moment.' });
     }
 
-    if (!account || !authenticated) {
-      if (isAdminEmail && !adminPasswordConfigured && !account) {
-        return fail(503, { error: 'Admin login is not configured. Set ADMIN_PASSWORD (8+ characters) in the server environment.' });
-      }
-      return fail(401, { error: 'Account details did not match.' });
-    }
-
-    const token = await signSession({
-      sub: account.id,
-      role: account.role as 'super_admin' | 'library_admin' | 'student',
-      name: account.name,
-      sessionVersion: account.sessionVersion,
-      mustChangePassword: account.passwordResetRequired,
-    });
     cookies.set('kitabsetu_session', token, {
       path: '/',
       httpOnly: true,

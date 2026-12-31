@@ -21,7 +21,7 @@ export function getPostgresPool() {
     max: Number(process.env.PG_POOL_MAX || 8),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    ssl: { rejectUnauthorized: true },
+    ssl: process.env.DATABASE_SSL === 'require' ? { rejectUnauthorized: true } : false,
     // Existing Express SQL uses unqualified names. Keep its future adapter
     // scoped to the isolated schema without changing Supabase's public schema.
     options: '-c search_path=library_app,public',

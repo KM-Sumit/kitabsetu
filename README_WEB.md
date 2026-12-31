@@ -17,7 +17,7 @@ web-feature migration is complete.
 | Database | PostgreSQL, schema `library_app` |
 | Database access | Drizzle ORM, postgres-js |
 | Form and API validation | Zod |
-| Login | Phone number + password/PIN, signed session JWT (`jose`), Bun password hashing |
+| Login | Email or mobile number + password/PIN, signed session JWT (`jose`), argon2id/bcrypt password hashing |
 | Payments | Razorpay |
 | File storage | Cloudflare R2, local disk fallback |
 | Cache | Redis with in-process fallback |
@@ -60,6 +60,33 @@ is on host port 5433 by default.
 
 Never commit `.env` or provider secrets. Keep Razorpay keys server-side; use
 test-mode credentials until the payment flow is verified end to end.
+
+## Admin login and deployment checks
+
+Set these server-only variables (for example in Dokploy's environment settings):
+
+```env
+ADMIN_EMAILS=admin@example.com,second-admin@example.com
+ADMIN_PASSWORD=AtLeast8Characters
+```
+
+An email listed in `ADMIN_EMAILS` (or `ADMIN_EMAIL`) that signs in with
+`ADMIN_PASSWORD` is created/promoted to `super_admin`. Keep `SESSION_JWT_SECRET`
+at 32+ characters and never commit `.env`.
+
+Database and health check rules:
+
+- `DATABASE_URL` must start with `postgresql://` or `postgres://` and point at
+  the PostgreSQL port (normally `postgres:5432` inside Docker/Dokploy). SSL is
+  off by default for self-hosted Postgres; set `DATABASE_SSL=require` only when
+  the server has TLS enabled.
+- Application health check: HTTP `GET /api/health` on the app's `PORT` (4000 by
+  default). This is what the Dockerfile `HEALTHCHECK` and Render config use.
+- PostgreSQL health check: run `pg_isready -U <user> -d <db>` (already used in
+  `docker-compose.yml`), or a plain TCP check. Never point an HTTP check, domain
+  or browser at port 5432. PostgreSQL only speaks its own wire protocol, so HTTP
+  probes produce `LOG: invalid length of startup packet` in PostgreSQL logs.
+- Do not expose 5432 publicly. The compose file binds it to `127.0.0.1` only.
 
 Student Aadhaar numbers are encrypted with AES-256-GCM and never shown in full
 to the admin UI. Student phone number plus at least one parent or emergency

@@ -7,8 +7,14 @@ export async function passwordHash(password: string) {
 }
 
 export async function passwordVerify(password: string, hash: string) {
-  if (hash.startsWith('$2a$') || hash.startsWith('$2b$') || hash.startsWith('$2y$')) return bcrypt.compare(password, hash);
-  if (hash.startsWith('$argon2')) return argon2.verify(hash, password);
-  if (typeof Bun !== 'undefined') return Bun.password.verify(password, hash);
-  return false;
+  if (!hash) return false;
+  try {
+    if (hash.startsWith('$2a$') || hash.startsWith('$2b$') || hash.startsWith('$2y$')) return await bcrypt.compare(password, hash);
+    if (hash.startsWith('$argon2')) return await argon2.verify(hash, password);
+    if (typeof Bun !== 'undefined') return await Bun.password.verify(password, hash);
+    return false;
+  } catch {
+    // Treat malformed/unsupported hashes as a failed sign-in instead of a 500.
+    return false;
+  }
 }

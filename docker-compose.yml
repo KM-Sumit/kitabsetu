@@ -23,7 +23,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-kitabsetu}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      # Bind to localhost only: PostgreSQL must not be reachable from browsers/HTTP probes.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres-init/00-extensions-schema.sql:/docker-entrypoint-initdb.d/00-extensions-schema.sql:ro

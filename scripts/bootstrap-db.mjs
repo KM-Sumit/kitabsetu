@@ -3,14 +3,24 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-const url = process.env.DATABASE_URL;
+const url = process.env.DATABASE_URL?.trim();
 if (!url) {
   console.error('DATABASE_URL is required to bootstrap the database.');
   process.exit(1);
 }
+try {
+  const parsed = new URL(url);
+  if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
+    console.error(`DATABASE_URL must use the PostgreSQL protocol (postgres:// or postgresql://), received ${parsed.protocol}`);
+    process.exit(1);
+  }
+} catch {
+  console.error('DATABASE_URL must be a valid PostgreSQL connection URL.');
+  process.exit(1);
+}
 
 const ssl = process.env.DATABASE_SSL === 'require' ? 'require' : false;
-const sql = postgres(url, { max: 1, ssl, connect_timeout: 20, onnotice: () => {} });
+const sql = postgres(url, { max: 1, ssl, connect_timeout: 20, connection: { application_name: 'kitabsetu-bootstrap' }, onnotice: () => {} });
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 try {
