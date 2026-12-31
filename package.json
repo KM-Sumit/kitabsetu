@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --host 0.0.0.0",
+    "dev": "vite dev --host 0.0.0.0 --port 8084",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "start": "node build/index.js",
