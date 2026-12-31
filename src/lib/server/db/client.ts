@@ -10,7 +10,8 @@ const client = postgres(url, {
   max: Number(env.PG_POOL_MAX ?? 8),
   idle_timeout: 20,
   connect_timeout: 10,
-  ssl: env.NODE_ENV === 'production' ? 'require' : false,
+  // Most self-hosted Postgres (Dokploy/Docker) has no TLS; opt in with DATABASE_SSL=require.
+  ssl: env.DATABASE_SSL === 'require' ? 'require' : false,
 });
 
 export const db = drizzle(client, { schema });

@@ -1,0 +1,100 @@
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
+
+const url = process.env.DATABASE_URL;
+if (!url) {
+  console.error('DATABASE_URL is required to bootstrap the database.');
+  process.exit(1);
+}
+
+const ssl = process.env.DATABASE_SSL === 'require' ? 'require' : false;
+const sql = postgres(url, { max: 1, ssl, connect_timeout: 20, onnotice: () => {} });
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+try {
+  await sql.unsafe(`
+    CREATE SCHEMA IF NOT EXISTS extensions;
+    CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
+  `).simple();
+
+  const [{ exists }] = await sql`select to_regclass('library_app.users') is not null as exists`;
+  if (!exists) {
+    const baseMigrationPath = join(root, 'supabase/migrations/20261212000100_library_app_postgres.sql');
+    const baseMigration = await readFile(baseMigrationPath, 'utf8');
+    // Self-hosted Postgres does not have Supabase's anon/authenticated roles.
+    const prepared = baseMigration.replace(
+      'REVOKE ALL ON SCHEMA library_app FROM PUBLIC, anon, authenticated;',
+      'REVOKE ALL ON SCHEMA library_app FROM PUBLIC;'
+    );
+    await sql.unsafe(prepared).simple();
+    console.log('Applied base KitabSetu schema.');
+  } else {
+    console.log('Base KitabSetu schema already present.');
+  }
+
+  await sql.unsafe(`
+    ALTER TABLE library_app.libraries ADD COLUMN IF NOT EXISTS floor_count integer NOT NULL DEFAULT 1;
+    ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS floor_number integer NOT NULL DEFAULT 1;
+    ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS aadhaar_encrypted text;
+    ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS aadhaar_last4 char(4);
+    ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS parent_mobile text;
+    ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS emergency_mobile text;
+    ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS whatsapp_opt_in boolean NOT NULL DEFAULT false;
+    ALTER TABLE library_app.users ADD COLUMN IF NOT EXISTS password_reset_required boolean NOT NULL DEFAULT false;
+    ALTER TABLE library_app.users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
+    CREATE TABLE IF NOT EXISTS library_app.library_floors (
+      id text PRIMARY KEY,
+      library_id text NOT NULL REFERENCES library_app.libraries(id),
+      floor_number integer NOT NULL CHECK (floor_number > 0),
+      floor_name text NOT NULL,
+      seat_count integer NOT NULL CHECK (seat_count >= 0),
+      CONSTRAINT library_floors_number_unique UNIQUE (library_id, floor_number)
+    );
+    INSERT INTO library_app.library_floors (id, library_id, floor_number, floor_name, seat_count)
+    SELECT l.id || ':floor:1', l.id, 1, 'Ground floor', l.seat_count
+    FROM library_app.libraries l
+    ON CONFLICT (library_id, floor_number) DO NOTHING;
+  `).simple();
+
+  await sql.unsafe(`
+    DO $$
+    DECLARE
+      existing_def text;
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'students_floor_number_positive'
+          AND conrelid = 'library_app.students'::regclass
+      ) THEN
+        ALTER TABLE library_app.students
+          ADD CONSTRAINT students_floor_number_positive CHECK (floor_number > 0);
+      END IF;
+
+      SELECT pg_get_constraintdef(oid) INTO existing_def
+      FROM pg_constraint
+      WHERE conname = 'students_approved_seat_no_overlap'
+        AND conrelid = 'library_app.students'::regclass;
+
+      IF existing_def IS NULL OR existing_def NOT LIKE '%floor_number%' THEN
+        ALTER TABLE library_app.students DROP CONSTRAINT IF EXISTS students_approved_seat_no_overlap;
+        ALTER TABLE library_app.students
+          ADD CONSTRAINT students_approved_seat_no_overlap
+          EXCLUDE USING gist (
+            library_id WITH =,
+            floor_number WITH =,
+            seat_number WITH =,
+            seat_slot_range WITH &&
+          ) WHERE (seat_number IS NOT NULL AND status = 'approved');
+      END IF;
+    END $$;
+  `).simple();
+
+  console.log('Database bootstrap complete.');
+} catch (error) {
+  console.error('Database bootstrap failed:', error);
+  process.exitCode = 1;
+} finally {
+  await sql.end({ timeout: 5 });
+}
