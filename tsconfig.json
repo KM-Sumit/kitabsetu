@@ -1,8 +1,24 @@
 {
-  "extends": "expo/tsconfig.base",
   "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
     "strict": true,
-    "noEmit": true
+    "moduleResolution": "bundler"
   },
-  "include": ["App.tsx", "src/**/*.ts", "src/**/*.tsx", "index.js"]
+  "extends": "./.svelte-kit/tsconfig.json",
+  "exclude": [
+    "src/api",
+    "src/components",
+    "src/navigation",
+    "src/preferences",
+    "src/screens",
+    "src/styles",
+    "src/theme.ts",
+    "src/utils"
+  ]
 }
