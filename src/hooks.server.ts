@@ -8,11 +8,17 @@ export const handle: Handle = async ({ event, resolve }) => {
   const token = event.cookies.get('kitabsetu_session');
   const claims = token ? await readSession(token) : null;
   if (claims) {
-    const current = await db.query.users.findFirst({ where: eq(users.id, claims.sub), columns: { id: true, role: true, name: true, active: true, sessionVersion: true, passwordResetRequired: true } });
-    event.locals.user = current && current.active && current.sessionVersion === claims.sessionVersion
-      ? { sub: current.id, role: current.role as typeof claims.role, name: current.name, sessionVersion: current.sessionVersion, mustChangePassword: current.passwordResetRequired }
-      : null;
-    if (!event.locals.user) event.cookies.delete('kitabsetu_session', { path: '/' });
+    try {
+      const current = await db.query.users.findFirst({ where: eq(users.id, claims.sub), columns: { id: true, role: true, name: true, active: true, sessionVersion: true, passwordResetRequired: true } });
+      event.locals.user = current && current.active && current.sessionVersion === claims.sessionVersion
+        ? { sub: current.id, role: current.role as typeof claims.role, name: current.name, sessionVersion: current.sessionVersion, mustChangePassword: current.passwordResetRequired }
+        : null;
+      if (!event.locals.user) event.cookies.delete('kitabsetu_session', { path: '/' });
+    } catch (error) {
+      console.error('Session user lookup failed:', error);
+      event.locals.user = null;
+      event.cookies.delete('kitabsetu_session', { path: '/' });
+    }
   } else {
     event.locals.user = null;
     if (token) event.cookies.delete('kitabsetu_session', { path: '/' });

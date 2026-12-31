@@ -9,6 +9,7 @@
     <p class="text-xs font-black uppercase tracking-[.18em] text-emerald-700">Student membership</p>
     <h1 class="mt-3 text-4xl font-black text-forest-950">Join your library.</h1>
     <p class="mt-3 text-slate-600">Create an account to request access to an approved library.</p>
+    {#if !data.serviceAvailable}<p role="alert" class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Registration is temporarily unavailable because the database cannot be reached. Please try again after the database is online.</p>{/if}
     {#if form?.error}<p role="alert" class="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{form.error}</p>{/if}
     <form method="POST" class="mt-7 grid gap-4">
       <label class="grid gap-2 text-sm font-bold">Full name<input name="name" required minlength="2" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
