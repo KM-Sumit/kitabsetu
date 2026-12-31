@@ -1,0 +1,40 @@
+services:
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "4000"
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kitabsetu}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-kitabsetu}
+      SESSION_JWT_SECRET: ${SESSION_JWT_SECRET:?Set SESSION_JWT_SECRET in .env}
+    ports:
+      - "${APP_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:17.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kitabsetu}
+      POSTGRES_USER: ${POSTGRES_USER:-kitabsetu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init/00-extensions-schema.sql:/docker-entrypoint-initdb.d/00-extensions-schema.sql:ro
+      - ./supabase/migrations/20261212000100_library_app_postgres.sql:/docker-entrypoint-initdb.d/10-library-app.sql:ro
+      - ./supabase/migrations/20261212000300_student_floors_and_contact_fields.sql:/docker-entrypoint-initdb.d/11-student-floors.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  postgres_data:

@@ -34,6 +34,10 @@ yarn-error.*
 .env*.local
 .env
 server/data/
+.local-postgres-data/
+.local-postgres-*.log
+.svelte-kit/
+build/
 expo-local*.log
 server/api-local*.log
 
@@ -43,3 +47,4 @@ server/api-local*.log
 # generated native folders
 /ios
 /android
+.local-postgres.log
