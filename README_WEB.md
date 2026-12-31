@@ -53,10 +53,13 @@ bun run check
 bun run dev
 ```
 
-The local site listens on `http://localhost:5173`. `/api/health` checks the
-PostgreSQL connection. To use Docker, copy `.env.docker.example` to `.env` and
-run `docker compose up --build`; the web service is on port 4000 and PostgreSQL
-is on host port 5433 by default.
+The local site listens on `http://localhost:8084`; `/login` is the sign-in
+route. `/api/health` checks PostgreSQL using the server-side `DATABASE_URL`.
+For Docker, copy `.env.docker.example` to `.env` and run `docker compose up
+--build`. The web service uses port 4000. PostgreSQL listens on port 5432 inside
+the Compose network and is mapped to host port 5433 by default. Use the
+PostgreSQL URL/driver for that port; an HTTP health probe must target the web
+service's `/api/health`, not PostgreSQL's port.
 
 Never commit `.env` or provider secrets. Keep Razorpay keys server-side; use
 test-mode credentials until the payment flow is verified end to end.
