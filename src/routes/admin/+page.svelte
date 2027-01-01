@@ -50,6 +50,43 @@
   {#if form?.success}<p role="status" class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{form.success}</p>{/if}
   {#if data.library}
     <p class="mt-3 text-slate-600">{data.library.name} · {data.library.place}</p>
+    <section id="homepage-slide-request" class="mt-8 overflow-hidden rounded-3xl border border-emerald-950/10 bg-white shadow-sm">
+      <div class="bg-gradient-to-r from-forest-950 to-emerald-800 px-6 py-5 text-white">
+        <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-100">Homepage promotion</p>
+        <h2 class="mt-1 text-xl font-extrabold">Request a homepage slide</h2>
+        <p class="mt-1 text-sm text-emerald-50/80">Send your library’s promotion to the Super Admin. It appears publicly only after approval and publishing.</p>
+      </div>
+      <div class="grid gap-6 p-6 lg:grid-cols-[1fr_.9fr]">
+        <form method="POST" action="?/requestHomepageSlide" class="grid gap-4">
+          {#if form?.slideRequestError}<p role="alert" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{form.slideRequestError}</p>{/if}
+          {#if form?.slideRequestSuccess}<p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{form.slideRequestSuccess}</p>{/if}
+          <label class="grid gap-1.5 text-sm font-bold">Slide title<input name="title" maxlength="80" minlength="4" required placeholder="A quiet place to focus and grow" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
+          <label class="grid gap-1.5 text-sm font-bold">Short description<textarea name="body" maxlength="320" minlength="12" rows="3" required placeholder="Tell students what makes your library a good place to study." class="resize-y rounded-xl border border-slate-300 px-4 py-3 font-normal"></textarea></label>
+          <label class="grid gap-1.5 text-sm font-bold">Image URL <span class="font-normal text-slate-500">Optional · HTTPS image link</span><input name="imageUrl" type="url" maxlength="2048" placeholder="https://…" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="grid gap-1.5 text-sm font-bold">Button label<input name="ctaLabel" maxlength="32" minlength="2" required value="Explore library" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
+            <label class="grid gap-1.5 text-sm font-bold">Button link<input name="ctaUrl" maxlength="2048" required value="/libraries" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
+          </div>
+          <button class="justify-self-start rounded-xl bg-forest-900 px-5 py-3 font-bold text-white hover:bg-forest-800">Send to Super Admin</button>
+        </form>
+        <div class="rounded-2xl bg-slate-50 p-4 sm:p-5">
+          <h3 class="font-extrabold text-forest-950">Your recent requests</h3>
+          {#if !data.slideRequestsAvailable}
+            <p role="status" class="mt-3 text-sm leading-6 text-amber-800">Slide requests need the homepage slide migration before they can be used.</p>
+          {:else if data.slideRequests.length}
+            <div class="mt-3 grid gap-3">
+              {#each data.slideRequests as slide}
+                <article class="rounded-xl border border-slate-200 bg-white p-4">
+                  <div class="flex flex-wrap items-start justify-between gap-2"><h4 class="font-bold text-forest-950">{slide.title}</h4><span class="rounded-full px-2.5 py-1 text-xs font-bold {slide.isPublished ? 'bg-emerald-100 text-emerald-800' : slide.status === 'rejected' ? 'bg-red-100 text-red-800' : slide.status === 'approved' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-900'}">{slide.isPublished ? 'Published' : slide.status}</span></div>
+                  <p class="mt-2 text-sm leading-6 text-slate-600">{slide.body}</p>
+                  {#if slide.reviewNote}<p class="mt-2 text-sm text-slate-500">Super Admin note: {slide.reviewNote}</p>{/if}
+                </article>
+              {/each}
+            </div>
+          {:else}<p class="mt-3 text-sm leading-6 text-slate-500">No slide requests yet. Your request will stay private until the Super Admin publishes it.</p>{/if}
+        </div>
+      </div>
+    </section>
     <section class="mt-8 rounded-3xl border border-emerald-950/10 bg-white p-6">
       <div class="flex items-center gap-3"><BookOpenCheck class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Floors and seats</h2><p class="text-sm text-slate-500">Each floor has its own seat numbers and capacity.</p></div></div>
       <form method="POST" action="?/saveFloors" class="mt-5 grid gap-4 sm:grid-cols-[180px_1fr_auto] sm:items-end">

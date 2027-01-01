@@ -1,6 +1,12 @@
 <script lang="ts">
-  import { ArrowRight, BookOpenCheck, CalendarCheck2, CreditCard, MapPin, UsersRound } from 'lucide-svelte';
+  import { ArrowLeft, ArrowRight, BookOpenCheck, CalendarCheck2, CreditCard, MapPin, UsersRound } from 'lucide-svelte';
   let { data } = $props();
+  let activeSlide = $state(0);
+
+  function moveSlide(direction: number) {
+    if (!data.slides.length) return;
+    activeSlide = (activeSlide + direction + data.slides.length) % data.slides.length;
+  }
 </script>
 
 <main>
@@ -22,6 +28,43 @@
       </div>
     </div>
   </section>
+
+  {#if data.slides.length}
+    <section class="mx-auto max-w-7xl px-5 pt-10 md:px-8 md:pt-14" aria-label="Featured libraries">
+      <div class="overflow-hidden rounded-[2rem] border border-emerald-950/10 bg-white shadow-xl shadow-emerald-950/5">
+        {#each data.slides as slide, index}
+          {#if index === activeSlide}
+            <article class="grid min-h-72 md:grid-cols-[1.05fr_.95fr]">
+              <div class="flex flex-col justify-center p-7 sm:p-10 md:p-12">
+                <p class="text-xs font-black uppercase tracking-[.18em] text-emerald-700">Featured library · {slide.libraryName}</p>
+                <h2 class="mt-3 max-w-2xl text-3xl font-black tracking-tight text-forest-950 sm:text-4xl">{slide.title}</h2>
+                <p class="mt-4 max-w-2xl leading-7 text-slate-600">{slide.body}</p>
+                <a href={slide.ctaUrl} class="mt-6 inline-flex w-fit items-center gap-2 rounded-xl bg-forest-900 px-5 py-3 font-bold text-white hover:bg-forest-800">{slide.ctaLabel}<ArrowRight size={17}/></a>
+              </div>
+              <div class="relative min-h-56 overflow-hidden bg-gradient-to-br from-emerald-800 via-forest-900 to-forest-950">
+                {#if slide.imageUrl}
+                  <img src={slide.imageUrl} alt="" referrerpolicy="no-referrer" loading="lazy" class="absolute inset-0 size-full object-cover" />
+                  <div class="absolute inset-0 bg-gradient-to-r from-forest-950/35 to-transparent"></div>
+                {:else}
+                  <div class="absolute -right-16 -top-20 size-72 rounded-full border border-white/15"></div><div class="absolute -bottom-32 left-8 size-72 rounded-full border border-white/15"></div>
+                  <div class="absolute inset-0 grid place-items-center text-emerald-50/80"><BookOpenCheck size={88} strokeWidth={1}/></div>
+                {/if}
+              </div>
+            </article>
+          {/if}
+        {/each}
+        {#if data.slides.length > 1}
+          <div class="flex items-center justify-between border-t border-slate-100 px-5 py-3 sm:px-8">
+            <p class="text-xs font-semibold text-slate-500">{activeSlide + 1} of {data.slides.length}</p>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick={() => moveSlide(-1)} aria-label="Previous slide" class="grid size-10 place-items-center rounded-full border border-slate-200 text-forest-900 hover:bg-emerald-50"><ArrowLeft size={17}/></button>
+              <button type="button" onclick={() => moveSlide(1)} aria-label="Next slide" class="grid size-10 place-items-center rounded-full border border-slate-200 text-forest-900 hover:bg-emerald-50"><ArrowRight size={17}/></button>
+            </div>
+          </div>
+        {/if}
+      </div>
+    </section>
+  {/if}
 
   <section id="features" class="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-24">
     <div class="max-w-2xl"><p class="text-xs font-black uppercase tracking-[.18em] text-emerald-700">Everything in one place</p><h2 class="mt-3 text-4xl font-black tracking-tight text-forest-950 md:text-5xl">Made for the daily rhythm of a library.</h2><p class="mt-4 leading-7 text-slate-600">Students and library admins use connected accounts backed by the same library records.</p></div>

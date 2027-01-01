@@ -1,8 +1,8 @@
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { db } from '$lib/server/db/client';
-import { libraryFloors, libraries, students, users } from '$lib/server/db/schema';
+import { homepageSlideRequests, libraryFloors, libraries, students, users } from '$lib/server/db/schema';
 import type { Actions, PageServerLoad } from './$types';
 
 const libraryFor = (adminId: string) => db.query.libraries.findFirst({ where: eq(libraries.adminId, adminId) });
@@ -12,16 +12,59 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (locals.user.mustChangePassword) redirect(303, '/change-password');
   if (locals.user.role === 'student') redirect(303, '/student');
   const library = await libraryFor(locals.user.sub);
-  if (!library) return { user: locals.user, library: null, floors: [], members: [] };
-  const [floors, members] = await Promise.all([
+  if (!library) return { user: locals.user, library: null, floors: [], members: [], slideRequests: [], slideRequestsAvailable: false };
+  const [floors, members, slideRequestResult] = await Promise.all([
     db.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id)).orderBy(asc(libraryFloors.floorNumber)),
     db.select({ id: students.id, name: users.name, mobile: users.mobile, status: students.status, floorNumber: students.floorNumber, seatNumber: students.seatNumber, fee: students.fee, aadhaarLast4: students.aadhaarLast4, parentMobile: students.parentMobile, emergencyMobile: students.emergencyMobile })
       .from(students).innerJoin(users, eq(users.id, students.userId)).where(eq(students.libraryId, library.id)).orderBy(asc(users.name)),
+    db.select().from(homepageSlideRequests).where(eq(homepageSlideRequests.libraryId, library.id)).orderBy(desc(homepageSlideRequests.requestedAt)).limit(10)
+      .then((rows) => ({ rows, available: true as const }))
+      .catch((error) => { console.error('Homepage slide requests are unavailable:', error); return { rows: [], available: false as const }; }),
   ]);
-  return { user: locals.user, library, floors, members };
+  return { user: locals.user, library, floors, members, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available };
 };
 
 export const actions: Actions = {
+  requestHomepageSlide: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { slideRequestError: 'Library administrator access is required.' });
+    const library = await libraryFor(locals.user.sub);
+    if (!library) return fail(404, { slideRequestError: 'Library account not found.' });
+    const form = await request.formData();
+    const input = z.object({
+      title: z.string().trim().min(4).max(80),
+      body: z.string().trim().min(12).max(320),
+      imageUrl: z.string().trim().max(2048).optional().or(z.literal('')),
+      ctaLabel: z.string().trim().min(2).max(32),
+      ctaUrl: z.string().trim().min(1).max(2048),
+    }).safeParse(Object.fromEntries(form));
+    if (!input.success) return fail(400, { slideRequestError: 'Add a short title, description, button label and a valid link.' });
+    const imageUrl = input.data.imageUrl || null;
+    if (imageUrl) {
+      try {
+        const url = new URL(imageUrl);
+        if (url.protocol !== 'https:') throw new Error('Unsupported image protocol.');
+      } catch { return fail(400, { slideRequestError: 'Image URL must be a valid HTTPS or HTTP link.' }); }
+    }
+    const ctaUrl = input.data.ctaUrl;
+    if (!ctaUrl.startsWith('/') || ctaUrl.startsWith('//') || ctaUrl.includes('\\')) {
+      try {
+        const url = new URL(ctaUrl);
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported button link protocol.');
+      } catch { return fail(400, { slideRequestError: 'Button link must be a site path or an HTTPS/HTTP URL.' }); }
+    }
+    try {
+      await db.insert(homepageSlideRequests).values({
+        id: crypto.randomUUID(), libraryId: library.id, requestedBy: locals.user.sub,
+        title: input.data.title, body: input.data.body, imageUrl,
+        ctaLabel: input.data.ctaLabel, ctaUrl, status: 'pending', isPublished: false,
+      });
+    } catch (error) {
+      console.error('Homepage slide request failed:', error);
+      return fail(503, { slideRequestError: 'Could not send the slide request. Please try again.' });
+    }
+    return { slideRequestSuccess: 'Slide request sent to the Super Admin for review.' };
+  },
+
   saveFloors: async ({ request, locals }) => {
     if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library administrator access is required.' });
     const library = await libraryFor(locals.user.sub);

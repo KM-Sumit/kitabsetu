@@ -74,6 +74,12 @@ a temporary credential once, invalidates existing sessions, and requires a
 password change on next sign-in. Admin seat assignment is floor-aware, with an
 independent seat capacity and seat numbers per floor.
 
+Homepage slides follow an approval workflow: a library admin sends a request,
+the Super Admin approves or rejects it, then separately publishes or removes
+approved slides. Apply the additive `homepage_slide_requests` migration before
+using those controls; it creates one new table and indexes without changing
+existing library, account, or student rows.
+
 ## Migration status
 
 This branch contains the SvelteKit foundation, database model, sign-in and
