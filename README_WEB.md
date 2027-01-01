@@ -53,10 +53,13 @@ bun run check
 bun run dev
 ```
 
-The local site listens on `http://localhost:5173`. `/api/health` checks the
-PostgreSQL connection. To use Docker, copy `.env.docker.example` to `.env` and
-run `docker compose up --build`; the web service is on port 4000 and PostgreSQL
-is on host port 5433 by default.
+The local site listens on `http://localhost:8084`; `/login` is the sign-in
+route. `/api/health` checks PostgreSQL using the server-side `DATABASE_URL`.
+For Docker, copy `.env.docker.example` to `.env` and run `docker compose up
+--build`. The web service uses port 4000. PostgreSQL listens on port 5432 inside
+the Compose network and is mapped to host port 5433 by default. Use the
+PostgreSQL URL/driver for that port; an HTTP health probe must target the web
+service's `/api/health`, not PostgreSQL's port.
 
 Never commit `.env` or provider secrets. Keep Razorpay keys server-side; use
 test-mode credentials until the payment flow is verified end to end.
@@ -97,6 +100,37 @@ PIN, and the Super Admin can reset a library admin password; each reset returns
 a temporary credential once, invalidates existing sessions, and requires a
 password change on next sign-in. Admin seat assignment is floor-aware, with an
 independent seat capacity and seat numbers per floor.
+
+Homepage slides follow an approval workflow: a library admin sends a request,
+the Super Admin approves or rejects it, then separately publishes or removes
+approved slides. Apply the additive `homepage_slide_requests` migration before
+using those controls; it creates one new table and indexes without changing
+existing library, account, or student rows.
+
+## Monitoring
+
+A separate, optional Dokploy Compose stack in `docker-compose.monitoring.yml`
+adds Grafana, Prometheus, Loki, Alloy, Telegraf, and exporters for KitabSetu.
+It does not modify the application stack or database rows. Read
+[MONITORING.md](MONITORING.md) for the full setup, dashboard, alerts, and
+troubleshooting.
+
+Quick start:
+
+1. Set `GRAFANA_HOST`, `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL`, and
+   `KITABSETU_PG_DSN` in the Dokploy Compose service. Optionally set the
+   `SMTP_*` variables for email alerts and `KITABSETU_DB_NETWORK` if PostgreSQL
+   is only on the app's Compose network (for example `cm-library-main_default`).
+2. Deploy `docker-compose.monitoring.yml` as a new Compose service in Dokploy.
+3. Map a domain (for example `monitor.kitabsetu.online`) to service
+   `kitabsetu-grafana` port `3000` and sign in to view the provisioned
+   **KitabSetu / CM Library — Overview** dashboard.
+
+The stack publishes no host ports; only Grafana should be exposed through a
+domain. The app exposes `GET /api/metrics` for Prometheus and
+`GET /api/health` for health checks. Never point HTTP health checks or browsers
+at PostgreSQL port `5432`. See `MONITORING.md` for the required environment
+variables, network caveats, alert list, retention, and security notes.
 
 ## Migration status
 

@@ -9,7 +9,10 @@ export const GET: RequestHandler = async () => {
   } catch (cause) {
     console.error('Active libraries API failed:', cause instanceof Error ? cause.message : 'Unknown error');
     return json(
-      { message: 'Library service is temporarily unavailable. Please try again shortly.' },
+      {
+        error: 'database_unavailable',
+        message: 'Library service is temporarily unavailable. Please try again shortly.',
+      },
       { status: 503, headers: { 'cache-control': 'no-store' } }
     );
   }

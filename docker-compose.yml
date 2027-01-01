@@ -31,7 +31,7 @@ services:
       - ./supabase/migrations/20261212000100_library_app_postgres.sql:/docker-entrypoint-initdb.d/10-library-app.sql:ro
       - ./supabase/migrations/20261212000300_student_floors_and_contact_fields.sql:/docker-entrypoint-initdb.d/11-student-floors.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20

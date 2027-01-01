@@ -38,6 +38,26 @@ export const libraries = libraryApp.table('libraries', {
   floorCount: integer('floor_count').notNull().default(1),
 }, (t) => [uniqueIndex('libraries_public_code_unique').on(t.publicCode).where(sql`${t.publicCode} is not null`), index('libraries_admin_id_idx').on(t.adminId)]);
 
+export const homepageSlideRequests = libraryApp.table('homepage_slide_requests', {
+  id: text('id').primaryKey(),
+  libraryId: text('library_id').notNull().references(() => libraries.id),
+  requestedBy: text('requested_by').notNull().references(() => users.id),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  imageUrl: text('image_url'),
+  ctaLabel: text('cta_label').notNull().default('Explore library'),
+  ctaUrl: text('cta_url').notNull().default('/libraries'),
+  status: text('status').notNull().default('pending'),
+  isPublished: boolean('is_published').notNull().default(false),
+  reviewNote: text('review_note'),
+  requestedAt: instant('requested_at').notNull().defaultNow(),
+  reviewedAt: instant('reviewed_at'),
+  reviewedBy: text('reviewed_by').references(() => users.id),
+}, (t) => [
+  index('homepage_slide_requests_library_status_idx').on(t.libraryId, t.status, t.requestedAt),
+  index('homepage_slide_requests_public_idx').on(t.isPublished, t.status, t.reviewedAt),
+]);
+
 export const libraryFloors = libraryApp.table('library_floors', {
   id: text('id').primaryKey(),
   libraryId: text('library_id').notNull().references(() => libraries.id),

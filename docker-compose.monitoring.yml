@@ -1,0 +1,2677 @@
+# KitabSetu / CM Library monitoring stack.
+# Adapted from the UCI monitoring stack for KitabSetu:
+#   Grafana + Prometheus + Loki + Alloy + Telegraf + exporters.
+#
+# Required environment variables:
+#   GRAFANA_HOST              e.g. monitor.kitabsetu.online
+#   GRAFANA_ADMIN_PASSWORD    8+ characters
+#   ALERT_EMAIL               alert recipient email
+#   KITABSETU_PG_DSN          postgresql://user:password@host:5432/kitabsetu (PostgreSQL protocol;
+#                             add ?sslmode=require only if that database enforces TLS)
+# Optional:
+#   GRAFANA_ADMIN_USER        default: admin
+#   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM
+#   KITABSETU_PG_SSLMODE      default: disable (bundled Docker Postgres has no TLS;
+#                             a ?sslmode= value inside KITABSETU_PG_DSN overrides this)
+#   KITABSETU_DB_NETWORK      default: dokploy-network
+#
+# Deploy as a Dokploy Compose service on dokploy-network and map a domain
+# (GRAFANA_HOST) to service kitabsetu-grafana port 3000.
+services:
+  kitabsetu-grafana:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: grafana/grafana:13.4.1
+    mem_limit: 768m
+    cpus: 1.0
+    networks:
+      - monitoring
+      - dokploy-network
+    configs:
+      - source: datasources
+        target: /etc/grafana/provisioning/datasources/all.yml
+        mode: 292
+      - source: contact
+        target: /etc/grafana/provisioning/alerting/contact.yml
+        mode: 292
+      - source: rules
+        target: /etc/grafana/provisioning/alerting/rules.json
+        mode: 292
+      - source: provider
+        target: /etc/grafana/provisioning/dashboards/all.yml
+        mode: 292
+      - source: dashboard
+        target: /var/lib/grafana/dashboards/kitabsetu-overview.json
+        mode: 292
+    volumes:
+      - grafana_data:/var/lib/grafana
+    environment:
+      GF_SERVER_ROOT_URL: https://${GRAFANA_HOST:?Set GRAFANA_HOST (e.g. monitor.kitabsetu.online)}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      GF_SECURITY_COOKIE_SECURE: 'true'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kitabsetu-overview.json
+      GF_SMTP_ENABLED: ${SMTP_HOST:+true}
+      GF_SMTP_HOST: ${SMTP_HOST:-localhost}:${SMTP_PORT:-587}
+      GF_SMTP_USER: ${SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_FROM:-monitoring@kitabsetu.online}
+      GF_SMTP_FROM_NAME: KitabSetu Monitoring
+      ALERT_EMAIL: ${ALERT_EMAIL:?Set ALERT_EMAIL for Grafana alerts}
+    labels:
+      com.kitabsetu.monitoring: grafana
+
+  kitabsetu-prometheus:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: prom/prometheus:v3.17.0
+    mem_limit: 512m
+    cpus: 0.5
+    networks:
+      - monitoring
+      - dokploy-network
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+        mode: 292
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=5GB
+    volumes:
+      - prometheus_data:/prometheus
+    labels:
+      com.kitabsetu.monitoring: prometheus
+
+  kitabsetu-loki:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: grafana/loki:3.7.11
+    mem_limit: 384m
+    cpus: 0.4
+    networks:
+      - monitoring
+    configs:
+      - source: loki
+        target: /etc/loki/loki.yml
+        mode: 292
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - loki_data:/loki
+    labels:
+      com.kitabsetu.monitoring: loki
+
+  kitabsetu-alloy:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: grafana/alloy:v1.23.0
+    mem_limit: 256m
+    cpus: 0.3
+    networks:
+      - monitoring
+      - docker-api
+    configs:
+      - source: alloy
+        target: /etc/alloy/config.alloy
+        mode: 292
+    command:
+      - run
+      - --disable-reporting
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - kitabsetu-docker-api
+      - kitabsetu-loki
+    labels:
+      com.kitabsetu.monitoring: alloy
+
+  kitabsetu-docker-api:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: tecnativa/docker-socket-proxy:latest@sha256:db498882be4d6725fecebfe4654e69738ace919c783702d7116dd650aeeda57a
+    mem_limit: 96m
+    cpus: 0.25
+    networks:
+      - docker-api
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      INFO: 1
+      VERSION: 1
+      PING: 1
+      POST: 0
+      LOG_LEVEL: err
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      com.kitabsetu.monitoring: docker-api
+
+  kitabsetu-telegraf:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: telegraf:1.36.4-alpine
+    mem_limit: 128m
+    cpus: 0.3
+    networks:
+      - monitoring
+      - docker-api
+    configs:
+      - source: telegraf
+        target: /etc/telegraf/telegraf.conf
+        mode: 292
+    user: telegraf
+    entrypoint:
+      - telegraf
+    command:
+      - --config
+      - /etc/telegraf/telegraf.conf
+    depends_on:
+      - kitabsetu-docker-api
+    labels:
+      com.kitabsetu.monitoring: telegraf
+
+  kitabsetu-node-exporter:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: prom/node-exporter:v1.13.1
+    mem_limit: 32m
+    cpus: 0.3
+    networks:
+      - monitoring
+    command:
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.loadavg
+      - --collector.filesystem
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker)($$|/)
+      - --collector.diskstats
+      - --collector.pressure
+    volumes:
+      - /:/host:ro,rslave
+    labels:
+      com.kitabsetu.monitoring: node-exporter
+
+  kitabsetu-blackbox:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: prom/blackbox-exporter:v0.30.0
+    mem_limit: 32m
+    cpus: 0.5
+    networks:
+      - monitoring
+      - dokploy-network
+    configs:
+      - source: blackbox
+        target: /etc/blackbox/blackbox.yml
+        mode: 292
+    command: --config.file=/etc/blackbox/blackbox.yml
+    labels:
+      com.kitabsetu.monitoring: blackbox
+
+  kitabsetu-postgres-exporter:
+    restart: unless-stopped
+    cpu_shares: 128
+    oom_score_adj: 500
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    mem_limit: 48m
+    cpus: 0.3
+    networks:
+      - monitoring
+      - kitabsetu-db
+    command:
+      - --collector.long_running_transactions
+    environment:
+      DATA_SOURCE_NAME: ${KITABSETU_PG_DSN:?Set KITABSETU_PG_DSN to the KitabSetu PostgreSQL URL}
+      # lib/pq defaults to sslmode=require, but the bundled Docker PostgreSQL
+      # has no TLS. DSN ?sslmode=... overrides this environment default.
+      PGSSLMODE: ${KITABSETU_PG_SSLMODE:-disable}
+    labels:
+      com.kitabsetu.monitoring: postgres-exporter
+
+configs:
+  datasources:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://kitabsetu-prometheus:9090
+          isDefault: true
+          jsonData:
+            timeInterval: 15s
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://kitabsetu-loki:3100
+  contact:
+    content: |
+      apiVersion: 1
+      contactPoints:
+        - orgId: 1
+          name: email
+          receivers:
+            - uid: kitabsetu-email
+              type: email
+              settings:
+                addresses: "${ALERT_EMAIL:?Set ALERT_EMAIL for Grafana alerts}"
+                singleEmail: true
+      policies:
+        - orgId: 1
+          receiver: email
+          group_by: [alertname, grafana_folder]
+          group_wait: 15s
+          group_interval: 5m
+          repeat_interval: 4h
+  rules:
+    content: |
+      {
+        "apiVersion": 1,
+        "groups": [
+          {
+            "orgId": 1,
+            "name": "kitabsetu",
+            "folder": "KitabSetu",
+            "interval": "30s",
+            "rules": [
+              {
+                "uid": "kitabsetu-site-down",
+                "title": "Site is down",
+                "condition": "B",
+                "for": "2m",
+                "noDataState": "Alerting",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "{{ $$labels.instance }} has not answered for 2 minutes ({{ $$labels.job }})"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "min by (instance, job) (probe_success{job=~\"uptime.*\"})",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "lt",
+                            "params": [
+                              1
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-slow",
+                "title": "Site is slow",
+                "condition": "B",
+                "for": "3m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "5% of requests take over 2 seconds, for 3 minutes"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "histogram_quantile(0.95, sum by (le) (rate(kitabsetu_http_request_duration_seconds_bucket[2m])))",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "gt",
+                            "params": [
+                              2
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-5xx",
+                "title": "Requests are failing",
+                "condition": "B",
+                "for": "3m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "Over 2% of requests end in a server error, for 3 minutes"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "sum(rate(kitabsetu_http_requests_total{status=~\"5..\"}[2m])) / clamp_min(sum(rate(kitabsetu_http_requests_total[2m])), 1e-9)",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "gt",
+                            "params": [
+                              0.02
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-event-loop",
+                "title": "App is too busy to answer",
+                "condition": "B",
+                "for": "2m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "Event loop lag of {{ $$labels.instance }} is over 500 ms for 2 minutes"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "max by (instance) (kitabsetu_event_loop_lag_seconds{quantile=\"0.99\"})",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "gt",
+                            "params": [
+                              0.5
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-container-cpu",
+                "title": "App container is at its CPU limit",
+                "condition": "B",
+                "for": "3m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "{{ $$labels.container_name }} uses over 85% of a core for 3 minutes: add a replica or check runaway load"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "max by (container_name) (rate(docker_container_cpu_usage_total{container_name=~\".*kitabsetu.*|.*cm-library.*\",cpu=\"cpu-total\"}[2m])) / 1e9",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "gt",
+                            "params": [
+                              0.85
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-restart",
+                "title": "App restarted",
+                "condition": "B",
+                "for": "0s",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "App containers started in the last 5 minutes. Expected right after a deploy, otherwise a crash"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "count by (container_name) (time() - docker_container_status_started_at{container_name=~\".*kitabsetu.*|.*cm-library.*\"} / 1e9 < 300)",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "gt",
+                            "params": [
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-db-down",
+                "title": "Database is down",
+                "condition": "B",
+                "for": "2m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "The KitabSetu app has not been able to query PostgreSQL for 2 minutes"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "min(kitabsetu_database_up)",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "lt",
+                            "params": [
+                              0.5
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-source",
+                "title": "Monitoring lost a source",
+                "condition": "B",
+                "for": "5m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "{{ $$labels.job }} has not answered for 5 minutes: its dashboard is empty"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "min by (job) (up)",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "lt",
+                            "params": [
+                              1
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "uid": "kitabsetu-disk",
+                "title": "Server disk almost full",
+                "condition": "B",
+                "for": "5m",
+                "noDataState": "OK",
+                "execErrState": "Error",
+                "annotations": {
+                  "summary": "Over 85% of the server's disk is used"
+                },
+                "labels": {
+                  "team": "kitabsetu"
+                },
+                "data": [
+                  {
+                    "refId": "A",
+                    "relativeTimeRange": {
+                      "from": 600,
+                      "to": 0
+                    },
+                    "datasourceUid": "prometheus",
+                    "model": {
+                      "refId": "A",
+                      "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}",
+                      "instant": true,
+                      "range": false,
+                      "datasource": {
+                        "type": "prometheus",
+                        "uid": "prometheus"
+                      }
+                    }
+                  },
+                  {
+                    "refId": "B",
+                    "relativeTimeRange": {
+                      "from": 0,
+                      "to": 0
+                    },
+                    "datasourceUid": "__expr__",
+                    "model": {
+                      "refId": "B",
+                      "type": "threshold",
+                      "expression": "A",
+                      "datasource": {
+                        "type": "__expr__",
+                        "uid": "__expr__"
+                      },
+                      "conditions": [
+                        {
+                          "evaluator": {
+                            "type": "gt",
+                            "params": [
+                              0.85
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+  provider:
+    content: |
+      apiVersion: 1
+      providers:
+        - name: kitabsetu
+          folder: KitabSetu
+          type: file
+          allowUiUpdates: false
+          options:
+            path: /var/lib/grafana/dashboards
+  dashboard:
+    content: |
+      {
+        "uid": "kitabsetu-overview",
+        "title": "KitabSetu / CM Library \u2014 Overview",
+        "description": "Site, API, database, container and log health for KitabSetu (CM Library).",
+        "tags": [
+          "kitabsetu",
+          "cm-library"
+        ],
+        "timezone": "browser",
+        "schemaVersion": 39,
+        "version": 1,
+        "refresh": "30s",
+        "time": {
+          "from": "now-6h",
+          "to": "now"
+        },
+        "timepicker": {
+          "refresh_intervals": [
+            "10s",
+            "30s",
+            "1m",
+            "5m",
+            "15m",
+            "30m",
+            "1h"
+          ]
+        },
+        "annotations": {
+          "list": []
+        },
+        "templating": {
+          "list": []
+        },
+        "panels": [
+          {
+            "id": 1,
+            "type": "row",
+            "title": "Overview",
+            "collapsed": false,
+            "gridPos": {
+              "x": 0,
+              "y": 0,
+              "w": 24,
+              "h": 1
+            },
+            "panels": []
+          },
+          {
+            "id": 2,
+            "type": "stat",
+            "title": "Site up (public)",
+            "gridPos": {
+              "x": 0,
+              "y": 1,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "mappings": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "DOWN",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "UP",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ],
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "min(probe_success{job=\"uptime-public\"})",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "type": "stat",
+            "title": "App metrics scrape",
+            "gridPos": {
+              "x": 4,
+              "y": 1,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "mappings": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "DOWN",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "UP",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ],
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "min(up{job=\"kitabsetu-app\"})",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "type": "stat",
+            "title": "Database up",
+            "gridPos": {
+              "x": 8,
+              "y": 1,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "mappings": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "DOWN",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "UP",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ],
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "min(kitabsetu_database_up)",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "type": "stat",
+            "title": "HTTP requests/sec",
+            "gridPos": {
+              "x": 12,
+              "y": 1,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "unit": "reqps",
+                "decimals": 2
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum(rate(kitabsetu_http_requests_total[5m]))",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "type": "stat",
+            "title": "5xx error rate",
+            "gridPos": {
+              "x": 16,
+              "y": 1,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                },
+                "unit": "percent",
+                "decimals": 2
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "100 * sum(rate(kitabsetu_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(kitabsetu_http_requests_total[5m])), 1e-9)",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 7,
+            "type": "stat",
+            "title": "P95 latency",
+            "gridPos": {
+              "x": 20,
+              "y": 1,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                },
+                "unit": "s",
+                "decimals": 2
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "histogram_quantile(0.95, sum by (le) (rate(kitabsetu_http_request_duration_seconds_bucket[5m])))",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 10,
+            "type": "row",
+            "title": "HTTP traffic",
+            "collapsed": false,
+            "gridPos": {
+              "x": 0,
+              "y": 5,
+              "w": 24,
+              "h": 1
+            },
+            "panels": []
+          },
+          {
+            "id": 11,
+            "type": "timeseries",
+            "title": "Requests by route",
+            "gridPos": {
+              "x": 0,
+              "y": 6,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "reqps"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum by (route) (rate(kitabsetu_http_requests_total[5m]))",
+                "legendFormat": "{{route}}",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 12,
+            "type": "timeseries",
+            "title": "Requests by status code",
+            "gridPos": {
+              "x": 12,
+              "y": 6,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "reqps"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum by (status) (rate(kitabsetu_http_requests_total[5m]))",
+                "legendFormat": "{{status}}",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 13,
+            "type": "timeseries",
+            "title": "P95 latency by route",
+            "gridPos": {
+              "x": 0,
+              "y": 14,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "s"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "histogram_quantile(0.95, sum by (le, route) (rate(kitabsetu_http_request_duration_seconds_bucket[5m])))",
+                "legendFormat": "{{route}}",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 14,
+            "type": "timeseries",
+            "title": "Event loop lag (p99)",
+            "gridPos": {
+              "x": 12,
+              "y": 14,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "s",
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.5
+                    }
+                  ]
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "max(kitabsetu_event_loop_lag_seconds{quantile=\"0.99\"})",
+                "legendFormat": "p99 lag",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 20,
+            "type": "row",
+            "title": "Host & containers",
+            "collapsed": false,
+            "gridPos": {
+              "x": 0,
+              "y": 22,
+              "w": 24,
+              "h": 1
+            },
+            "panels": []
+          },
+          {
+            "id": 21,
+            "type": "timeseries",
+            "title": "Container CPU (cores)",
+            "gridPos": {
+              "x": 0,
+              "y": 23,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "short"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum by (container_name) (rate(docker_container_cpu_usage_total{container_name=~\".*kitabsetu.*|.*cm-library.*\",cpu=\"cpu-total\"}[2m])) / 1e9",
+                "legendFormat": "{{container_name}}",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 22,
+            "type": "timeseries",
+            "title": "Container memory",
+            "gridPos": {
+              "x": 12,
+              "y": 23,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "bytes"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum by (container_name) (docker_container_mem_usage{container_name=~\".*kitabsetu.*|.*cm-library.*\"})",
+                "legendFormat": "{{container_name}}",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 23,
+            "type": "timeseries",
+            "title": "Host CPU & memory",
+            "gridPos": {
+              "x": 0,
+              "y": 31,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "percent"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))",
+                "legendFormat": "CPU %",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              },
+              {
+                "refId": "B",
+                "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+                "legendFormat": "Memory %",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 24,
+            "type": "timeseries",
+            "title": "Root filesystem usage",
+            "gridPos": {
+              "x": 12,
+              "y": 31,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "percent",
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 80
+                    },
+                    {
+                      "color": "red",
+                      "value": 85
+                    }
+                  ]
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "100 * (1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"})",
+                "legendFormat": "Disk %",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 30,
+            "type": "row",
+            "title": "PostgreSQL",
+            "collapsed": false,
+            "gridPos": {
+              "x": 0,
+              "y": 39,
+              "w": 24,
+              "h": 1
+            },
+            "panels": []
+          },
+          {
+            "id": 31,
+            "type": "stat",
+            "title": "Postgres exporter",
+            "gridPos": {
+              "x": 0,
+              "y": 40,
+              "w": 4,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "mappings": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "DOWN",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "UP",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ],
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "min(pg_up)",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 32,
+            "type": "stat",
+            "title": "DB connections",
+            "gridPos": {
+              "x": 4,
+              "y": 40,
+              "w": 5,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "decimals": 0
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum(pg_stat_activity_count)",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 33,
+            "type": "stat",
+            "title": "DB size",
+            "gridPos": {
+              "x": 9,
+              "y": 40,
+              "w": 5,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "unit": "bytes"
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum(pg_database_size_bytes)",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 34,
+            "type": "stat",
+            "title": "Cache hit ratio",
+            "gridPos": {
+              "x": 14,
+              "y": 40,
+              "w": 5,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 90
+                    },
+                    {
+                      "color": "green",
+                      "value": 99
+                    }
+                  ]
+                },
+                "unit": "percent",
+                "decimals": 2
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "100 * sum(rate(pg_stat_database_blks_hit[5m])) / clamp_min(sum(rate(pg_stat_database_blks_hit[5m])) + sum(rate(pg_stat_database_blks_read[5m])), 1e-9)",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 35,
+            "type": "stat",
+            "title": "Transactions/sec",
+            "gridPos": {
+              "x": 19,
+              "y": 40,
+              "w": 5,
+              "h": 4
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "unit": "ops",
+                "decimals": 2
+              },
+              "overrides": []
+            },
+            "options": {
+              "reduceOptions": {
+                "calcs": [
+                  "lastNotNull"
+                ],
+                "fields": "",
+                "values": false
+              },
+              "colorMode": "background",
+              "graphMode": "none",
+              "textMode": "value",
+              "justifyMode": "auto",
+              "orientation": "auto",
+              "wideLayout": true
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum(rate(pg_stat_database_xact_commit[5m])) + sum(rate(pg_stat_database_xact_rollback[5m]))",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 36,
+            "type": "timeseries",
+            "title": "DB connections by state",
+            "gridPos": {
+              "x": 0,
+              "y": 44,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                }
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum by (state) (pg_stat_activity_count)",
+                "legendFormat": "{{state}}",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 37,
+            "type": "timeseries",
+            "title": "DB transactions",
+            "gridPos": {
+              "x": 12,
+              "y": 44,
+              "w": 12,
+              "h": 8
+            },
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "smooth",
+                  "lineWidth": 2,
+                  "fillOpacity": 8,
+                  "showPoints": "never",
+                  "spanNulls": true,
+                  "axisPlacement": "auto"
+                },
+                "unit": "ops"
+              },
+              "overrides": []
+            },
+            "options": {
+              "legend": {
+                "displayMode": "list",
+                "placement": "bottom",
+                "showLegend": true,
+                "calcs": [
+                  "mean",
+                  "max",
+                  "lastNotNull"
+                ]
+              },
+              "tooltip": {
+                "mode": "multi",
+                "sort": "desc"
+              }
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "sum(rate(pg_stat_database_xact_commit[5m]))",
+                "legendFormat": "commits/s",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              },
+              {
+                "refId": "B",
+                "expr": "sum(rate(pg_stat_database_xact_rollback[5m]))",
+                "legendFormat": "rollbacks/s",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            ]
+          },
+          {
+            "id": 40,
+            "type": "row",
+            "title": "Logs",
+            "collapsed": false,
+            "gridPos": {
+              "x": 0,
+              "y": 52,
+              "w": 24,
+              "h": 1
+            },
+            "panels": []
+          },
+          {
+            "id": 41,
+            "type": "logs",
+            "title": "Application & monitoring logs",
+            "gridPos": {
+              "x": 0,
+              "y": 53,
+              "w": 24,
+              "h": 12
+            },
+            "datasource": {
+              "type": "loki",
+              "uid": "loki"
+            },
+            "options": {
+              "showTime": true,
+              "showLabels": false,
+              "showCommonLabels": false,
+              "wrapLogMessage": true,
+              "prettifyLogMessage": false,
+              "enableLogDetails": true,
+              "dedupStrategy": "none",
+              "sortOrder": "Descending",
+              "useUniqueLabels": false
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "{service=~\"kitabsetu-.*|cm-library-.*\"}",
+                "queryType": "range",
+                "datasource": {
+                  "type": "loki",
+                  "uid": "loki"
+                }
+              }
+            ]
+          },
+          {
+            "id": 42,
+            "type": "logs",
+            "title": "Errors only",
+            "gridPos": {
+              "x": 0,
+              "y": 65,
+              "w": 24,
+              "h": 10
+            },
+            "datasource": {
+              "type": "loki",
+              "uid": "loki"
+            },
+            "options": {
+              "showTime": true,
+              "showLabels": false,
+              "showCommonLabels": false,
+              "wrapLogMessage": true,
+              "prettifyLogMessage": false,
+              "enableLogDetails": true,
+              "dedupStrategy": "none",
+              "sortOrder": "Descending",
+              "useUniqueLabels": false
+            },
+            "targets": [
+              {
+                "refId": "A",
+                "expr": "{service=~\"kitabsetu-.*|cm-library-.*\", level=\"error\"}",
+                "queryType": "range",
+                "datasource": {
+                  "type": "loki",
+                  "uid": "loki"
+                }
+              }
+            ]
+          }
+        ]
+      }
+  prometheus:
+    content: |
+      global:
+        scrape_interval: 15s
+        evaluation_interval: 30s
+        external_labels:
+          monitoring: kitabsetu
+      scrape_configs:
+        # Public app metrics endpoint exposed by KitabSetu at /api/metrics.
+        - job_name: kitabsetu-app
+          scrape_interval: 15s
+          scrape_timeout: 10s
+          scheme: https
+          metrics_path: /api/metrics
+          static_configs:
+            - targets: ['kitabsetu.online:443']
+        # Through the server's own Traefik, so it works without DNS or the internet.
+        # The local blackbox module sends Host/SNI kitabsetu.online; the container
+        # name dokploy-traefik is resolvable on dokploy-network.
+        - job_name: uptime
+          metrics_path: /probe
+          params:
+            module: [local]
+          scrape_interval: 30s
+          scrape_timeout: 20s
+          static_configs:
+            - targets: ['https://dokploy-traefik/api/health']
+              labels:
+                instance: https://kitabsetu.online/api/health
+            - targets: ['https://dokploy-traefik/login']
+              labels:
+                instance: https://kitabsetu.online/login
+          relabel_configs:
+            - source_labels: [__address__]
+              target_label: __param_target
+            - target_label: __address__
+              replacement: 'kitabsetu-blackbox:9115'
+        # The way visitors come in: DNS, the internet and the TLS certificate.
+        - job_name: uptime-public
+          metrics_path: /probe
+          params:
+            module: [public]
+          scrape_interval: 30s
+          scrape_timeout: 20s
+          static_configs:
+            - targets: ['https://kitabsetu.online/api/health', 'https://kitabsetu.online/login']
+          relabel_configs:
+            - source_labels: [__address__]
+              target_label: instance
+            - source_labels: [__address__]
+              target_label: __param_target
+            - target_label: __address__
+              replacement: 'kitabsetu-blackbox:9115'
+        - job_name: postgres
+          scrape_interval: 30s
+          static_configs:
+            - targets: ['kitabsetu-postgres-exporter:9187']
+        - job_name: host
+          static_configs:
+            - targets: ['kitabsetu-node-exporter:9100']
+        - job_name: containers
+          scrape_interval: 30s
+          static_configs:
+            - targets: ['kitabsetu-telegraf:9273']
+          metric_relabel_configs:
+            - source_labels: [container_name]
+              regex: '(.+)'
+              target_label: service
+            - source_labels: [container_name]
+              regex: '(?:.*-)?((?:kitabsetu|kmon)-.+)-[0-9]+'
+              target_label: service
+            - source_labels: [container_name]
+              regex: '(?:.*-)?(cm-library-.+)-[0-9]+'
+              target_label: service
+            - source_labels: [container_name]
+              regex: '.+\.([0-9]+)\..+'
+              target_label: replica
+        - job_name: monitoring
+          scrape_interval: 60s
+          static_configs:
+            - targets: ['localhost:9090', 'kitabsetu-loki:3100', 'kitabsetu-alloy:12345']
+  loki:
+    content: |
+      auth_enabled: false
+      server:
+        http_listen_port: 3100
+        log_level: warn
+      common:
+        path_prefix: /loki
+        replication_factor: 1
+        ring:
+          kvstore:
+            store: inmemory
+        storage:
+          filesystem:
+            chunks_directory: /loki/chunks
+            rules_directory: /loki/rules
+      schema_config:
+        configs:
+          - from: 2026-12-01
+            store: tsdb
+            object_store: filesystem
+            schema: v13
+            index:
+              prefix: index_
+              period: 24h
+      compactor:
+        working_directory: /loki/compactor
+        retention_enabled: true
+        delete_request_store: filesystem
+      querier:
+        max_concurrent: 2
+      ingester_client:
+        pool_config:
+          remote_timeout: 5s
+      limits_config:
+        retention_period: 336h
+        shard_streams:
+          enabled: false
+        ingestion_rate_mb: 4
+        ingestion_burst_size_mb: 8
+        max_query_series: 1000
+        max_query_parallelism: 4
+      analytics:
+        reporting_enabled: false
+  alloy:
+    content: |
+      discovery.docker "all" {
+        host             = "tcp://kitabsetu-docker-api:2375"
+        refresh_interval = "15s"
+      }
+
+      discovery.relabel "kitabsetu" {
+        targets = discovery.docker.all.targets
+
+        // Keep only KitabSetu/CM Library containers and this monitoring stack.
+        rule {
+          source_labels = ["__meta_docker_container_name"]
+          regex         = "/(?:.*-)?(?:kitabsetu|cm-library|cm_library|kmon)[^/]*"
+          action        = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_docker_container_name"]
+          regex         = "/(.+)"
+          target_label  = "container"
+        }
+
+        rule {
+          source_labels = ["container"]
+          target_label  = "service"
+        }
+
+        rule {
+          source_labels = ["container"]
+          regex         = "(?:.*-)?((?:kitabsetu|kmon)-.+)-[0-9]+"
+          target_label  = "service"
+        }
+
+        rule {
+          source_labels = ["container"]
+          regex         = "(?:.*-)?(cm-library-.+)-[0-9]+"
+          target_label  = "service"
+        }
+      }
+
+      loki.source.docker "kitabsetu" {
+        host       = "tcp://kitabsetu-docker-api:2375"
+        targets    = discovery.relabel.kitabsetu.output
+        forward_to = [loki.process.level.receiver]
+      }
+
+      loki.process "level" {
+        // Do not replay old container logs on first deployment.
+        stage.drop {
+          older_than = "1h"
+        }
+
+        stage.match {
+          selector = "{service=~\"kitabsetu-(grafana|prometheus|loki|alloy|telegraf|blackbox|postgres-exporter|node-exporter|docker-api).*\"} |~ \"level=(info|debug)|INFO|statusCode=200\""
+          action   = "drop"
+        }
+
+        // The Docker API proxy closes a quiet log stream after 10 minutes;
+        // Alloy reopens it and continues where it left off.
+        stage.match {
+          selector = "{service=\"kitabsetu-alloy\"} |= \"could not transfer logs\" |= \"unexpected EOF\""
+          action   = "drop"
+        }
+
+        stage.static_labels {
+          values = {level = "info"}
+        }
+
+        stage.match {
+          selector = "{service=~\".+\"} |~ \"(?i)warn|wrn\""
+          stage.static_labels {
+            values = {level = "warn"}
+          }
+        }
+
+        stage.match {
+          selector = "{service=~\".+\"} |~ \"(?i)error|fatal|panic|exception|failed|err\""
+          stage.static_labels {
+            values = {level = "error"}
+          }
+        }
+
+        // Monitoring services name their own level; keep that value.
+        stage.match {
+          selector = "{service=~\"kitabsetu-.*\"} |~ \"level=warn\""
+          stage.static_labels {
+            values = {level = "warn"}
+          }
+        }
+
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://kitabsetu-loki:3100/loki/api/v1/push"
+        }
+      }
+  telegraf:
+    content: |
+      [agent]
+        interval = "30s"
+        collection_jitter = "5s"
+        omit_hostname = true
+      [[inputs.docker]]
+        endpoint = "tcp://kitabsetu-docker-api:2375"
+        timeout = "20s"
+        # Only KitabSetu / CM Library containers and this monitoring stack.
+        container_name_include = ["*kitabsetu*", "*cm-library*", "*cm_library*", "*kmon*"]
+        container_state_include = ["running", "restarting"]
+        perdevice_include = []
+        total_include = ["cpu", "network"]
+        docker_label_exclude = ["*"]
+        namepass = ["docker_container_cpu", "docker_container_mem", "docker_container_net", "docker_container_status"]
+        tagexclude = ["engine_host", "server_version", "container_version", "container_image", "container_status", "source"]
+        fieldinclude = ["usage_total", "usage", "limit", "rx_bytes", "tx_bytes", "started_at", "restart_count"]
+      [[outputs.prometheus_client]]
+        listen = ":9273"
+        expiration_interval = "90s"
+        collectors_exclude = ["gocollector", "process"]
+  blackbox:
+    content: |
+      modules:
+        local: # TLS is checked by `public`; this checks the app through Traefik.
+          prober: http
+          timeout: 15s
+          http:
+            preferred_ip_protocol: ip4
+            fail_if_not_ssl: true
+            follow_redirects: false
+            valid_status_codes: [200]
+            headers:
+              Host: kitabsetu.online
+            tls_config:
+              insecure_skip_verify: true
+              server_name: kitabsetu.online
+        public: # 401/403 can be bot protection; `local` still checks the app directly.
+          prober: http
+          timeout: 15s
+          http:
+            preferred_ip_protocol: ip4
+            fail_if_not_ssl: true
+            follow_redirects: false
+            valid_status_codes: [200, 301, 302, 303, 401, 403]
+networks:
+  monitoring: {}
+  docker-api:
+    internal: true
+  dokploy-network:
+    external: true
+  # PostgreSQL network for the exporter. Defaults to dokploy-network; set
+  # KITABSETU_DB_NETWORK if the app's database only lives on its own Compose
+  # project network (for example cm-library-main_default).
+  kitabsetu-db:
+    external: true
+    name: ${KITABSETU_DB_NETWORK:-dokploy-network}
+volumes:
+  grafana_data: {}
+  prometheus_data: {}
+  loki_data: {}
+  alloy_data: {}
