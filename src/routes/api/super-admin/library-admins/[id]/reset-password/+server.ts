@@ -4,6 +4,7 @@ import { error, json } from '@sveltejs/kit';
 import { db } from '$lib/server/db/client';
 import { users } from '$lib/server/db/schema';
 import { passwordHash } from '$lib/server/auth/password';
+import { encryptTemporaryPassword } from '$lib/server/auth/temporary-password';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ locals, params }) => {
@@ -19,7 +20,13 @@ export const POST: RequestHandler = async ({ locals, params }) => {
   const temporaryPassword = randomBytes(9).toString('base64url');
   try {
     const passwordHashValue = await passwordHash(temporaryPassword);
-    await db.update(users).set({ passwordHash: passwordHashValue, passwordResetRequired: true, sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, account.id));
+    const temporaryPasswordEncrypted = encryptTemporaryPassword(temporaryPassword);
+    await db.update(users).set({
+      passwordHash: passwordHashValue,
+      temporaryPasswordEncrypted,
+      passwordResetRequired: true,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+    }).where(eq(users.id, account.id));
   } catch (cause) {
     console.error('Library account password reset failed:', cause);
     error(503, 'Password reset is temporarily unavailable. Please try again.');

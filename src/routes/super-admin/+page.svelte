@@ -87,6 +87,17 @@
   {:else}
     {#if form?.error}<p role="alert" class="mt-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{form.error}</p>{/if}
     {#if form?.success}<p role="status" class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{form.success}</p>{/if}
+    {#if form?.createdContact}
+      <section class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
+        <p class="font-extrabold">New library contact sign-in</p>
+        <dl class="mt-3 grid gap-2 sm:grid-cols-[auto_1fr] sm:gap-x-4">
+          <dt class="font-bold">Contact</dt><dd>{form.createdContact.name}</dd>
+          <dt class="font-bold">Sign-in ID</dt><dd><code class="select-all break-all">{form.createdContact.identifier}</code></dd>
+          <dt class="font-bold">Temporary password</dt><dd><code class="select-all break-all rounded-lg bg-white/70 px-2 py-1 font-mono">{form.createdContact.password}</code></dd>
+        </dl>
+        <p class="mt-3 text-xs leading-5">Share these details securely with the library contact. The temporary password stays visible to the platform team in the Contacts tab until the contact chooses a new password.</p>
+      </section>
+    {/if}
 
     {#if activeTab === 'overview'}
       <section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -349,7 +360,11 @@
                   </form>
                 </div>
               </div>
-              {#if resetPasswords[account.id]}<p role="status" class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><b>Temporary password (shown once):</b> <code class="select-all">{resetPasswords[account.id]}</code><br />Share it securely with the library team. Their old sessions are invalidated, and they must change it after signing in.</p>{/if}
+              {#if resetPasswords[account.id]}
+                <p role="status" class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><b>Temporary password:</b> <code class="select-all">{resetPasswords[account.id]}</code><br />Share it securely with the library team. Their old sessions are invalidated, and they must change it after signing in. It stays visible here until they choose a new password.</p>
+              {:else if account.temporaryPassword}
+                <p class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><b>Temporary password:</b> <code class="select-all">{account.temporaryPassword}</code><br />Visible to the platform team until the library contact chooses a new password.</p>
+              {/if}
               {#if resetErrors[account.id]}<p role="alert" class="mt-3 text-sm text-red-700">{resetErrors[account.id]}</p>{/if}
             </article>
           {:else}

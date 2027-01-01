@@ -10,6 +10,7 @@ import {
 import { roleHomePath } from '$lib/server/auth/roles';
 import { emailPattern, mobilePattern } from '$lib/server/auth/login';
 import { passwordHash } from '$lib/server/auth/password';
+import { decryptTemporaryPassword, encryptTemporaryPassword } from '$lib/server/auth/temporary-password';
 import { addMonths, dateInIndia, feeMonthInIndia } from '$lib/format';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -132,7 +133,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     ] = await Promise.all([
       db.select({
         id: users.id, name: users.name, email: users.email, username: users.username, mobile: users.mobile,
-        active: users.active, createdAt: users.createdAt,
+        active: users.active, createdAt: users.createdAt, temporaryPasswordEncrypted: users.temporaryPasswordEncrypted,
         libraryId: libraries.id, libraryName: libraries.name, libraryStatus: libraries.status,
       }).from(users).leftJoin(libraries, eq(libraries.adminId, users.id))
         .where(eq(users.role, 'library_admin')).orderBy(asc(users.name)),
@@ -232,6 +233,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       if (!latestSubscriptionByLibrary.has(row.libraryId)) latestSubscriptionByLibrary.set(row.libraryId, row);
     }
 
+    const adminAccounts = admins.map(({ temporaryPasswordEncrypted, ...account }) => ({
+      ...account,
+      temporaryPassword: temporaryPasswordEncrypted ? decryptTemporaryPassword(temporaryPasswordEncrypted) : null,
+    }));
+
     const statusRank: Record<string, number> = { pending: 0, approved: 1, suspended: 2, rejected: 3 };
     const libraryViews = libraryRows.map((row) => {
       const studentStat = statsByLibrary.get(row.id);
@@ -280,7 +286,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       search,
       selectedSubscriptionLibrary,
       profile: profileRows[0] ?? fallbackProfile,
-      admins,
+      admins: adminAccounts,
       platformAccounts,
       libraries: libraryViews,
       subscriptions: subscriptionRows,
@@ -295,8 +301,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         approvedLibraries: libraryViews.filter((library) => library.status === 'approved').length,
         pendingLibraries: libraryViews.filter((library) => library.status === 'pending').length,
         suspendedLibraries: libraryViews.filter((library) => library.status === 'suspended').length,
-        libraryAccounts: admins.length,
-        activeLibraryAccounts: admins.filter((admin) => admin.active).length,
+        libraryAccounts: adminAccounts.length,
+        activeLibraryAccounts: adminAccounts.filter((admin) => admin.active).length,
         totalStudents,
         activeStudents,
         pendingStudents,
@@ -378,8 +384,10 @@ export const actions: Actions = {
     const active = parsed.data.paymentStatus === 'paid' && endsOn >= today;
     const subscriptionStatus = active ? 'active' : parsed.data.paymentStatus === 'paid' ? 'expired' : 'pending';
     let adminHash: string;
+    let temporaryPasswordEncrypted: string;
     try {
       adminHash = await passwordHash(parsed.data.adminPassword);
+      temporaryPasswordEncrypted = encryptTemporaryPassword(parsed.data.adminPassword);
     } catch (error) {
       console.error('Library contact password preparation failed:', error);
       return actionFail('libraries', 503, 'The library could not be created right now. Please try again.');
@@ -415,7 +423,7 @@ export const actions: Actions = {
         await tx.insert(users).values({
           id: adminId, role: 'library_admin', name: parsed.data.adminName,
           username: adminUsername, mobile: adminMobile, email: adminEmail,
-          passwordHash: adminHash, active, passwordResetRequired: true,
+          passwordHash: adminHash, temporaryPasswordEncrypted, active, passwordResetRequired: true,
         });
         await tx.insert(libraries).values({
           id: libraryId, adminId, name: parsed.data.libraryName, place: parsed.data.place,
@@ -440,10 +448,17 @@ export const actions: Actions = {
       return actionFail('libraries', 503, 'The library could not be created right now. Please try again.');
     }
     const loginIdentifier = adminEmail || adminMobile || adminUsername;
-    return actionOk(
-      'libraries',
-      `${parsed.data.libraryName} created. The library contact (${loginIdentifier}) can sign in with the temporary password and will choose a new password at first sign-in.${active ? ' The library is approved and active.' : ' The library stays pending until its subscription payment is confirmed.'}`,
-    );
+    return {
+      ...actionOk(
+        'libraries',
+        `${parsed.data.libraryName} created. The library contact (${loginIdentifier}) can sign in with the temporary password shown below and will choose a new password at first sign-in.${active ? ' The library is approved and active.' : ' The library stays pending until its subscription payment is confirmed.'}`,
+      ),
+      createdContact: {
+        name: parsed.data.adminName,
+        identifier: loginIdentifier,
+        password: parsed.data.adminPassword,
+      },
+    };
   },
 
   recordSubscription: async ({ request, locals }) => {

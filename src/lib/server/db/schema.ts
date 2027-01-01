@@ -13,6 +13,7 @@ export const users = libraryApp.table('users', {
   username: text('username').unique(),
   mobile: text('mobile').unique(),
   passwordHash: text('password_hash').notNull(),
+  temporaryPasswordEncrypted: text('temporary_password_encrypted'),
   passwordResetRequired: boolean('password_reset_required').notNull().default(false),
   sessionVersion: integer('session_version').notNull().default(0),
   active: boolean('active').notNull().default(false),

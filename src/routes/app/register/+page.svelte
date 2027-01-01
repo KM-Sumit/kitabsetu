@@ -58,9 +58,9 @@
     photo: { id: '', name: '', sizeBytes: 0, preview: '', uploading: false, error: '' },
   });
 
-  const uploadCards: Array<{ kind: UploadKind; title: string; hint: string; maxLabel: string; maxBytes: number }> = [
+  const uploadCards: Array<{ kind: UploadKind; title: string; hint: string; maxLabel: string; maxBytes: number; optional?: boolean }> = [
     { kind: 'aadhaar_front', title: 'Aadhaar Card', hint: 'Front side (JPG/PNG)', maxLabel: 'Max 5 MB', maxBytes: 5 * 1024 * 1024 },
-    { kind: 'aadhaar_back', title: 'Aadhaar Card (Back)', hint: 'Back side (JPG/PNG)', maxLabel: 'Max 5 MB', maxBytes: 5 * 1024 * 1024 },
+    { kind: 'aadhaar_back', title: 'Aadhaar Card (Back)', hint: 'Back side (JPG/PNG)', maxLabel: 'Max 5 MB', maxBytes: 5 * 1024 * 1024, optional: true },
     { kind: 'photo', title: 'Your Photo', hint: 'Passport size (JPG/PNG)', maxLabel: 'Max 2 MB', maxBytes: 2 * 1024 * 1024 },
   ];
 
@@ -96,7 +96,7 @@
       for (const card of uploadCards) {
         const upload = uploads[card.kind];
         if (upload.uploading) errors[card.kind] = `Wait for ${card.title} to finish uploading.`;
-        else if (!upload.id) errors[card.kind] = `Upload ${card.title.toLowerCase()}.`;
+        else if (!card.optional && !upload.id) errors[card.kind] = `Upload ${card.title.toLowerCase()}.`;
       }
       if (!/^\d{12}$/.test(aadhaarNumber.replace(/\s/g, ''))) errors.aadhaarNumber = 'Enter the 12 digit Aadhaar number.';
     }
@@ -312,7 +312,7 @@
           password,
           uploads: {
             aadhaar_front: uploads.aadhaar_front.id,
-            aadhaar_back: uploads.aadhaar_back.id,
+            ...(uploads.aadhaar_back.id ? { aadhaar_back: uploads.aadhaar_back.id } : {}),
             photo: uploads.photo.id,
           },
           privacyAccepted,
@@ -466,7 +466,10 @@
                   <input class="upload-input" type="file" accept="image/jpeg,image/png" onchange={(event) => uploadFile(card.kind, event)} aria-label={`Upload ${card.title}`} />
                   <span class="upload-icon"><BookOpen size={21} strokeWidth={2.1} /></span>
                   <span class="upload-copy">
-                    <strong>{card.title} <span class="req">*</span></strong>
+                    <strong>
+                      {card.title}
+                      {#if card.optional}<span class="optional-tag">Optional</span>{:else}<span class="req">*</span>{/if}
+                    </strong>
                     <small>{card.hint}</small>
                     <small>{card.maxLabel}</small>
                   </span>
@@ -724,6 +727,17 @@
   .upload-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .upload-copy strong { font-size: 13.5px; font-weight: 800; color: #16271c; line-height: 1.25; }
   .upload-copy strong .req { color: #d54646; }
+  .upload-copy strong .optional-tag {
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #eef5f0;
+    color: #4d6b57;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    vertical-align: 1px;
+  }
   .upload-copy small { font-size: 11px; line-height: 1.38; color: #6b7a6f; }
   .upload-preview {
     position: relative;

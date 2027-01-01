@@ -44,7 +44,8 @@ export const actions: Actions = {
       }
       const hash = await passwordHash(parsed.data.password);
       const [updated] = await db.update(users).set({
-        passwordHash: hash, passwordResetRequired: false, sessionVersion: sql`${users.sessionVersion} + 1`,
+        passwordHash: hash, temporaryPasswordEncrypted: null, passwordResetRequired: false,
+        sessionVersion: sql`${users.sessionVersion} + 1`,
       }).where(eq(users.id, locals.user.sub)).returning({
         id: users.id, role: users.role, name: users.name, sessionVersion: users.sessionVersion,
       });

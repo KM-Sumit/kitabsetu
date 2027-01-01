@@ -34,7 +34,7 @@ const registrationSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters.').max(128),
   uploads: z.object({
     aadhaar_front: z.string().uuid('Upload the Aadhaar card front.'),
-    aadhaar_back: z.string().uuid('Upload the Aadhaar card back.'),
+    aadhaar_back: z.union([z.literal(''), z.string().uuid('Upload a valid Aadhaar card back.')]).optional().default(''),
     photo: z.string().uuid('Upload your photo.'),
   }),
   privacyAccepted: z.literal(true, { message: 'Please accept the privacy policy and terms.' }),
@@ -77,7 +77,10 @@ async function findUserByMobile(mobile: string) {
 }
 
 async function findUploads(registrationId: string, input: SubmitInput) {
-  const wanted = Object.entries(input.uploads).map(([kind, id]) => ({ kind, id }));
+  const wanted = Object.entries(input.uploads)
+    .filter(([, id]) => Boolean(id))
+    .map(([kind, id]) => ({ kind, id }));
+  if (!wanted.length) return { ok: true as const, uploads: [] };
   const ids = wanted.map((item) => item.id);
   const rows = await db.select().from(registrationUploads)
     .where(and(eq(registrationUploads.registrationId, registrationId), inArray(registrationUploads.id, ids)));
@@ -124,6 +127,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   }
   if (!library) return json({ ok: false, errors: { libraryId: 'Choose an approved library.' } }, { status: 400 });
   if (!uploadCheck.ok) return json({ ok: false, errors: { uploads: uploadCheck.error } }, { status: 400 });
+  const uploadedIds = uploadCheck.uploads.map((upload) => upload.id);
 
   const monthlyFee = monthlyLibraryFee();
   const mobile = normalizePhone(input.mobile);
@@ -190,8 +194,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
           });
         }
         await upsertDocuments(tx, studentId, uploadCheck.uploads);
-        await tx.update(registrationUploads).set({ consumed: true })
-          .where(inArray(registrationUploads.id, Object.values(input.uploads)));
+        if (uploadedIds.length) {
+          await tx.update(registrationUploads).set({ consumed: true })
+            .where(inArray(registrationUploads.id, uploadedIds));
+        }
         await tx.insert(privacyConsents).values({
           id: randomUUID(), userId, subjectMobile: mobile,
           consentType: 'student_registration_sensitive_data_and_guardian_attestation', policyVersion: '2027-01-01-v1',
@@ -225,8 +231,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
           status: 'pending', membershipCode: await generateMembershipCode(),
         });
         await upsertDocuments(tx, studentId, uploadCheck.uploads);
-        await tx.update(registrationUploads).set({ consumed: true })
-          .where(inArray(registrationUploads.id, Object.values(input.uploads)));
+        if (uploadedIds.length) {
+          await tx.update(registrationUploads).set({ consumed: true })
+            .where(inArray(registrationUploads.id, uploadedIds));
+        }
         await tx.insert(privacyConsents).values({
           id: randomUUID(), userId, subjectMobile: mobile,
           consentType: 'student_registration_sensitive_data_and_guardian_attestation', policyVersion: '2027-01-01-v1',

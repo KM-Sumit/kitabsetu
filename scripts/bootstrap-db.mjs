@@ -55,6 +55,7 @@ try {
     ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS emergency_mobile text;
     ALTER TABLE library_app.students ADD COLUMN IF NOT EXISTS whatsapp_opt_in boolean NOT NULL DEFAULT false;
     ALTER TABLE library_app.users ADD COLUMN IF NOT EXISTS password_reset_required boolean NOT NULL DEFAULT false;
+    ALTER TABLE library_app.users ADD COLUMN IF NOT EXISTS temporary_password_encrypted text;
     ALTER TABLE library_app.users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS library_app.library_floors (
       id text PRIMARY KEY,
