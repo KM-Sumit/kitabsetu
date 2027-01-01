@@ -10,8 +10,11 @@ services:
       HOST: 0.0.0.0
       DATABASE_URL: postgresql://${POSTGRES_USER:-kitabsetu}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-kitabsetu}
       SESSION_JWT_SECRET: ${SESSION_JWT_SECRET:?Set SESSION_JWT_SECRET in .env}
+      LOCAL_UPLOAD_DIR: /app/uploads
     ports:
       - "${APP_PORT:-4000}:4000"
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,3 +42,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads:

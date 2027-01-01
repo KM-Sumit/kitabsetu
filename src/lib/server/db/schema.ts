@@ -92,7 +92,11 @@ export const students = libraryApp.table('students', {
   libraryId: text('library_id').notNull().references(() => libraries.id), seatNumber: integer('seat_number'),
   floorNumber: integer('floor_number').notNull().default(1), aadhaarEncrypted: text('aadhaar_encrypted'), aadhaarLast4: text('aadhaar_last4'),
   parentMobile: text('parent_mobile'), emergencyMobile: text('emergency_mobile'), whatsappOptIn: boolean('whatsapp_opt_in').notNull().default(false),
-  seatShift: text('seat_shift').notNull().default('full_day'), fee: numeric('fee', { precision: 12, scale: 2 }).notNull().default('0'),
+  dateOfBirth: date('date_of_birth', { mode: 'string' }), gender: text('gender'), address: text('address'),
+  guardianName: text('guardian_name'), guardianRelation: text('guardian_relation'),
+  membershipValidTill: date('membership_valid_till', { mode: 'string' }),
+  seatShift: text('seat_shift').notNull().default('full_day'),
+  fee: numeric('fee', { precision: 12, scale: 2 }).notNull().default('0'),
   status: text('status').notNull().default('pending'), requestedAt: instant('requested_at').notNull().defaultNow(), membershipCode: text('membership_code').unique(),
 }, (t) => [index('students_library_seat_status_idx').on(t.libraryId, t.seatNumber, t.status), index('students_user_id_idx').on(t.userId)]);
 
@@ -120,7 +124,10 @@ export const feePayments = libraryApp.table('fee_payments', {
   id: text('id').primaryKey(), studentId: text('student_id').notNull().references(() => students.id),
   libraryId: text('library_id').notNull().references(() => libraries.id), amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   feeMonth: text('fee_month').notNull(), paidOn: date('paid_on', { mode: 'string' }).notNull(), note: text('note').notNull().default(''),
-  recordedBy: text('recorded_by').notNull().references(() => users.id), createdAt: instant('created_at').notNull().defaultNow(),
+  recordedBy: text('recorded_by').notNull().references(() => users.id),
+  transactionId: text('transaction_id'), gatewayPaymentId: text('gateway_payment_id'),
+  validTill: date('valid_till', { mode: 'string' }), paymentMethod: text('payment_method').notNull().default('manual'),
+  createdAt: instant('created_at').notNull().defaultNow(),
 }, (t) => [uniqueIndex('fee_payments_student_month_unique').on(t.studentId, t.feeMonth), index('fees_library_month_idx').on(t.libraryId, t.feeMonth), index('fees_recorded_by_idx').on(t.recordedBy)]);
 
 export const expenses = libraryApp.table('expenses', {
@@ -156,3 +163,37 @@ export const feePaymentSubmissions = libraryApp.table('fee_payment_submissions',
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(), feeMonth: text('fee_month').notNull(), receiptDataUrl: text('receipt_data_url').notNull(),
   status: text('status').notNull().default('pending'), submittedAt: instant('submitted_at').notNull().defaultNow(), reviewedAt: instant('reviewed_at'), reviewedBy: text('reviewed_by').references(() => users.id),
 }, (t) => [index('fee_submissions_library_status_submitted_idx').on(t.libraryId, t.status, t.submittedAt), index('fee_submissions_student_month_idx').on(t.studentId, t.feeMonth)]);
+
+export const libraryDocuments = libraryApp.table('library_documents', {
+  id: text('id').primaryKey(), libraryId: text('library_id').notNull().references(() => libraries.id),
+  title: text('title').notNull(), category: text('category').notNull().default('notes'),
+  originalName: text('original_name').notNull(), mimeType: text('mime_type').notNull(), sizeBytes: integer('size_bytes').notNull(),
+  storage: text('storage').notNull(), objectKey: text('object_key').notNull(), uploadedBy: text('uploaded_by').notNull().references(() => users.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+}, (t) => [
+  index('library_documents_library_created_idx').on(t.libraryId, t.createdAt),
+  index('library_documents_library_category_idx').on(t.libraryId, t.category),
+]);
+
+export const studentDocuments = libraryApp.table('student_documents', {
+  id: text('id').primaryKey(), studentId: text('student_id').notNull().references(() => students.id),
+  kind: text('kind').notNull(), originalName: text('original_name').notNull(), mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(), storage: text('storage').notNull(), objectKey: text('object_key').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+}, (t) => [index('student_documents_student_kind_idx').on(t.studentId, t.kind)]);
+
+export const registrationUploads = libraryApp.table('registration_uploads', {
+  id: text('id').primaryKey(), registrationId: text('registration_id').notNull(), kind: text('kind').notNull(),
+  originalName: text('original_name').notNull(), mimeType: text('mime_type').notNull(), sizeBytes: integer('size_bytes').notNull(),
+  storage: text('storage').notNull(), objectKey: text('object_key').notNull(), consumed: boolean('consumed').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+}, (t) => [index('registration_uploads_registration_idx').on(t.registrationId, t.createdAt)]);
+
+export const studentFeeOrders = libraryApp.table('student_fee_orders', {
+  id: text('id').primaryKey(), studentId: text('student_id').notNull().references(() => students.id),
+  libraryId: text('library_id').notNull().references(() => libraries.id), amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  feeMonth: text('fee_month').notNull(), status: text('status').notNull().default('created'),
+  gatewayOrderId: text('gateway_order_id'), gatewayPaymentId: text('gateway_payment_id'),
+  transactionId: text('transaction_id'), validTill: date('valid_till', { mode: 'string' }),
+  createdAt: instant('created_at').notNull().defaultNow(), paidAt: instant('paid_at'),
+}, (t) => [index('student_fee_orders_student_idx').on(t.studentId, t.createdAt)]);

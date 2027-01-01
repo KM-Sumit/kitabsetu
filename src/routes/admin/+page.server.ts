@@ -2,8 +2,14 @@ import { and, asc, desc, eq, gt, ne } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { db } from '$lib/server/db/client';
-import { homepageSlideRequests, libraryFloors, libraries, students, users } from '$lib/server/db/schema';
+import {
+  feePayments, homepageSlideRequests, libraryDocuments, libraryFloors, libraries, studentDocuments, students, users,
+} from '$lib/server/db/schema';
 import { roleHomePath } from '$lib/server/auth/roles';
+import { deleteFile, putFile } from '$lib/server/storage';
+import { generateTransactionId, validateUpload } from '$lib/server/uploads';
+import { addMonths, dateInIndia, feeMonthInIndia } from '$lib/format';
+import { monthlyLibraryFee } from '$lib/server/student-data';
 import type { Actions, PageServerLoad } from './$types';
 
 const libraryFor = (adminId: string) => db.query.libraries.findFirst({ where: eq(libraries.adminId, adminId) });
@@ -21,19 +27,30 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (locals.user.role !== 'library_admin') redirect(303, roleHomePath(locals.user.role));
   try {
     const library = await libraryFor(locals.user.sub);
-    if (!library) return { user: locals.user, library: null, floors: [], members: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: true };
-    const [floors, members, slideRequestResult] = await Promise.all([
+    if (!library) return { user: locals.user, library: null, floors: [], members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: true };
+    const [floors, members, slideRequestResult, documents, studentDocs] = await Promise.all([
       db.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id)).orderBy(asc(libraryFloors.floorNumber)),
-      db.select({ id: students.id, name: users.name, mobile: users.mobile, status: students.status, floorNumber: students.floorNumber, seatNumber: students.seatNumber, fee: students.fee, aadhaarLast4: students.aadhaarLast4, parentMobile: students.parentMobile, emergencyMobile: students.emergencyMobile })
+      db.select({ id: students.id, name: users.name, mobile: users.mobile, status: students.status, floorNumber: students.floorNumber, seatNumber: students.seatNumber, fee: students.fee, aadhaarLast4: students.aadhaarLast4, parentMobile: students.parentMobile, emergencyMobile: students.emergencyMobile, membershipCode: students.membershipCode, membershipValidTill: students.membershipValidTill })
         .from(students).innerJoin(users, eq(users.id, students.userId)).where(eq(students.libraryId, library.id)).orderBy(asc(users.name)),
       db.select().from(homepageSlideRequests).where(eq(homepageSlideRequests.libraryId, library.id)).orderBy(desc(homepageSlideRequests.requestedAt)).limit(10)
         .then((rows) => ({ rows, available: true as const }))
         .catch((error) => { console.error('Homepage slide requests are unavailable:', error); return { rows: [], available: false as const }; }),
+      db.select({
+        id: libraryDocuments.id, title: libraryDocuments.title, category: libraryDocuments.category,
+        originalName: libraryDocuments.originalName, mimeType: libraryDocuments.mimeType,
+        sizeBytes: libraryDocuments.sizeBytes, createdAt: libraryDocuments.createdAt,
+      }).from(libraryDocuments).where(eq(libraryDocuments.libraryId, library.id)).orderBy(desc(libraryDocuments.createdAt)),
+      db.select({
+        id: studentDocuments.id, studentId: studentDocuments.studentId, kind: studentDocuments.kind,
+        originalName: studentDocuments.originalName, mimeType: studentDocuments.mimeType,
+        sizeBytes: studentDocuments.sizeBytes, createdAt: studentDocuments.createdAt,
+      }).from(studentDocuments).innerJoin(students, eq(students.id, studentDocuments.studentId))
+        .where(eq(students.libraryId, library.id)).orderBy(desc(studentDocuments.createdAt)),
     ]);
-    return { user: locals.user, library, floors, members, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available, serviceAvailable: true };
+    return { user: locals.user, library, floors, members, documents, studentDocs, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available, serviceAvailable: true };
   } catch (error) {
     console.error('Library workspace load failed:', error);
-    return { user: locals.user, library: null, floors: [], members: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: false };
+    return { user: locals.user, library: null, floors: [], members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: false };
   }
 };
 
@@ -164,5 +181,128 @@ export const actions: Actions = {
       console.error('Seat assignment failed:', cause);
       return fail(503, { error: 'The seat could not be assigned right now. Please try again.' });
     }
+  },
+
+  uploadDocument: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    let library;
+    try {
+      library = await libraryFor(locals.user.sub);
+    } catch (error) {
+      console.error('Library lookup for document upload failed:', error);
+      return fail(503, { error: 'Document upload is temporarily unavailable. Please try again.' });
+    }
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const title = String(form.get('title') ?? '').trim();
+    const category = String(form.get('category') ?? '');
+    if (title.length < 2 || title.length > 120) return fail(400, { error: 'Enter a document title between 2 and 120 characters.' });
+    if (!['notes', 'books', 'others'].includes(category)) return fail(400, { error: 'Choose a document category.' });
+    const validated = await validateUpload(form.get('file'), {
+      allowed: ['application/pdf', 'image/jpeg', 'image/png'],
+      maxBytes: 12 * 1024 * 1024,
+      error: 'Choose a PDF, JPG or PNG document up to 12 MB.',
+    });
+    if (!validated.ok) return fail(400, { error: validated.error });
+    const id = crypto.randomUUID();
+    let stored;
+    try {
+      stored = await putFile(`libraries/${library.id}/documents/${id}.${validated.ext}`, validated.bytes, validated.mime);
+      await db.insert(libraryDocuments).values({
+        id, libraryId: library.id, title, category, originalName: validated.originalName,
+        mimeType: validated.mime, sizeBytes: validated.size, storage: stored.storage,
+        objectKey: stored.key, uploadedBy: locals.user.sub,
+      });
+    } catch (cause) {
+      if (stored) await deleteFile(stored.key, stored.storage).catch(() => undefined);
+      console.error('Library document upload failed:', cause);
+      return fail(503, { error: 'Document could not be uploaded right now. Please try again.' });
+    }
+    return { success: `“${title}” uploaded and shared with students.` };
+  },
+
+  deleteDocument: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    let library;
+    try {
+      library = await libraryFor(locals.user.sub);
+    } catch (error) {
+      console.error('Library lookup for document removal failed:', error);
+      return fail(503, { error: 'Document removal is temporarily unavailable. Please try again.' });
+    }
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const documentId = String(form.get('documentId') ?? '');
+    if (!documentId) return fail(400, { error: 'Document was not found.' });
+    try {
+      const document = await db.query.libraryDocuments.findFirst({
+        where: and(eq(libraryDocuments.id, documentId), eq(libraryDocuments.libraryId, library.id)),
+      });
+      if (!document) return fail(404, { error: 'Document was not found.' });
+      await db.delete(libraryDocuments).where(eq(libraryDocuments.id, document.id));
+      await deleteFile(document.objectKey, document.storage as 'r2' | 'local').catch(() => undefined);
+      return { success: `“${document.title}” removed from student documents.` };
+    } catch (cause) {
+      console.error('Library document removal failed:', cause);
+      return fail(503, { error: 'Document could not be removed right now. Please try again.' });
+    }
+  },
+
+  recordFee: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    let library;
+    try {
+      library = await libraryFor(locals.user.sub);
+    } catch (error) {
+      console.error('Library lookup for fee recording failed:', error);
+      return fail(503, { error: 'Fee recording is temporarily unavailable. Please try again.' });
+    }
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const studentId = String(form.get('studentId') ?? '');
+    if (!studentId) return fail(400, { error: 'Student was not found.' });
+    let student;
+    try {
+      [student] = await db.select({
+        id: students.id, userId: students.userId, fee: students.fee, name: users.name,
+      }).from(students).innerJoin(users, eq(users.id, students.userId))
+        .where(and(eq(students.id, studentId), eq(students.libraryId, library.id))).limit(1);
+    } catch (cause) {
+      console.error('Fee recording student lookup failed:', cause);
+      return fail(503, { error: 'Fee recording is temporarily unavailable. Please try again.' });
+    }
+    if (!student) return fail(404, { error: 'Student was not found in this library.' });
+    const rawAmount = Number(form.get('amount') || student.fee || monthlyLibraryFee());
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 100000) return fail(400, { error: 'Enter a valid fee amount.' });
+    const amount = rawAmount.toFixed(2);
+    const paidOn = dateInIndia();
+    const validTill = addMonths(paidOn, 1);
+    const feeMonth = feeMonthInIndia();
+    const transactionId = generateTransactionId();
+    try {
+      await db.transaction(async (tx) => {
+        const existing = await tx.query.feePayments.findFirst({
+          where: and(eq(feePayments.studentId, student.id), eq(feePayments.feeMonth, feeMonth)),
+        });
+        if (existing) {
+          await tx.update(feePayments).set({
+            amount, paidOn, validTill, note: 'Fee recorded by library', transactionId,
+            gatewayPaymentId: null, paymentMethod: 'manual', recordedBy: locals.user!.sub,
+          }).where(eq(feePayments.id, existing.id));
+        } else {
+          await tx.insert(feePayments).values({
+            id: crypto.randomUUID(), studentId: student.id, libraryId: library.id, amount, feeMonth,
+            paidOn, note: 'Fee recorded by library', recordedBy: locals.user!.sub,
+            transactionId, validTill, paymentMethod: 'manual',
+          });
+        }
+        await tx.update(students).set({ status: 'approved', fee: amount, membershipValidTill: validTill }).where(eq(students.id, student.id));
+        await tx.update(users).set({ active: true }).where(eq(users.id, student.userId));
+      });
+    } catch (cause) {
+      console.error('Fee recording failed:', cause);
+      return fail(503, { error: 'Fee could not be recorded right now. Please try again.' });
+    }
+    return { success: `Fee recorded for ${student.name}. Membership is active and valid till ${validTill}.` };
   },
 };

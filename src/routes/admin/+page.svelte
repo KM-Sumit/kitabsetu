@@ -1,6 +1,12 @@
 <script lang="ts">
-  import { BookOpenCheck, MessageCircle, UsersRound } from 'lucide-svelte';
+  import { BookOpenCheck, FileText, MessageCircle, UsersRound } from 'lucide-svelte';
+  import { formatCurrency, formatDate, formatFileSize } from '$lib/format';
   let { data, form } = $props();
+  let docsByStudent = $derived.by(() => {
+    const map: Record<string, (typeof data.studentDocs)[number][]> = {};
+    for (const doc of data.studentDocs) (map[doc.studentId] ??= []).push(doc);
+    return map;
+  });
   let feeMonth = $state(new Date().toISOString().slice(0, 7));
   let reminderBusy = $state(false);
   let reminderResult = $state('');
@@ -102,6 +108,36 @@
     </section>
 
     <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">
+      <div class="flex items-center gap-3"><FileText class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Library documents</h2><p class="text-sm text-slate-500">Upload notes, books and other files for students to download in the mobile app.</p></div></div>
+      <form method="POST" action="?/uploadDocument" enctype="multipart/form-data" class="mt-5 grid gap-4 md:grid-cols-[1fr_170px_1fr_auto] md:items-end">
+        <label class="grid gap-1.5 text-sm font-bold">Title<input name="title" maxlength="120" minlength="2" required placeholder="Compiler Design Notes" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
+        <label class="grid gap-1.5 text-sm font-bold">Category<select name="category" class="rounded-xl border border-slate-300 bg-white px-3 py-3 font-normal"><option value="notes">Notes</option><option value="books">Books</option><option value="others">Others</option></select></label>
+        <label class="grid gap-1.5 text-sm font-bold">File <span class="font-normal text-slate-500">PDF, JPG or PNG up to 12 MB</span><input name="file" type="file" accept=".pdf,application/pdf,image/jpeg,image/png" required class="rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
+        <button class="rounded-xl bg-forest-900 px-5 py-3 font-bold text-white hover:bg-forest-800">Upload document</button>
+      </form>
+      {#if data.documents.length}
+        <div class="mt-5 grid gap-3">
+          {#each data.documents as doc}
+            <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2"><h3 class="font-bold text-forest-950">{doc.title}</h3><span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold capitalize text-emerald-800">{doc.category}</span></div>
+                <p class="mt-1 text-xs text-slate-500">{doc.originalName} · {formatFileSize(doc.sizeBytes)} · {formatDate(doc.createdAt)}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <a href={`/api/library/documents/${doc.id}`} target="_blank" rel="noopener" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View</a>
+                <a href={`/api/library/documents/${doc.id}?download=1`} class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Download</a>
+                <form method="POST" action="?/deleteDocument" onsubmit={(event) => { if (!confirm(`Remove “${doc.title}” from student documents?`)) event.preventDefault(); }}>
+                  <input type="hidden" name="documentId" value={doc.id} />
+                  <button class="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Remove</button>
+                </form>
+              </div>
+            </article>
+          {/each}
+        </div>
+      {:else}<p class="mt-5 text-sm text-slate-500">No library documents uploaded yet. Add the first file above and it will appear in the student app.</p>{/if}
+    </section>
+
+    <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex items-center gap-3"><MessageCircle class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Unpaid fee reminders</h2><p class="text-sm text-slate-500">Sends individual WhatsApp reminders only to students who opted in.</p></div></div>
         <div class="flex flex-wrap items-end gap-3"><label class="grid gap-1 text-sm font-bold">Fee month<input type="month" bind:value={feeMonth} class="rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label><button type="button" onclick={sendReminders} disabled={reminderBusy} class="rounded-xl bg-forest-900 px-5 py-3 font-bold text-white disabled:opacity-60">{reminderBusy ? 'Sending…' : 'Send reminders'}</button></div>
@@ -115,13 +151,23 @@
         <div class="mt-5 grid gap-3">
           {#each data.members as member}
             <article class="rounded-2xl border border-slate-200 p-4">
-              <div class="flex flex-wrap justify-between gap-2"><div><h3 class="font-bold text-forest-950">{member.name}</h3><p class="text-sm text-slate-600">{member.mobile || 'No mobile'} · Aadhaar ending {member.aadhaarLast4 || 'not provided'}</p><p class="text-xs text-slate-500">Parent {member.parentMobile || '—'} · Emergency {member.emergencyMobile || '—'} · {member.status}</p></div></div>
+              <div class="flex flex-wrap justify-between gap-2"><div><h3 class="font-bold text-forest-950">{member.name}</h3><p class="text-sm text-slate-600">{member.mobile || 'No mobile'} · Aadhaar ending {member.aadhaarLast4 || 'not provided'}</p><p class="text-xs text-slate-500">Parent {member.parentMobile || '—'} · Emergency {member.emergencyMobile || '—'} · {member.status} · Student ID {member.membershipCode || '—'} · Fee {formatCurrency(member.fee)} · Valid till {member.membershipValidTill ? formatDate(member.membershipValidTill) : '—'}</p>
+                {#if (docsByStudent[member.id] || []).length}
+                  <div class="mt-2 flex flex-wrap items-center gap-2"><span class="text-xs font-bold text-slate-500">Student documents:</span>{#each docsByStudent[member.id] as doc}<a class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-emerald-50" href={`/api/library/student-documents/${doc.id}`} target="_blank" rel="noopener">{doc.kind === 'aadhaar_front' ? 'Aadhaar front' : doc.kind === 'aadhaar_back' ? 'Aadhaar back' : 'Photo'} · {formatFileSize(doc.sizeBytes)}</a>{/each}</div>
+                {/if}
+              </div></div>
               <form method="POST" action="?/assignSeat" class="mt-3 flex flex-wrap items-end gap-3">
                 <input type="hidden" name="studentId" value={member.id} />
                 <label class="grid gap-1 text-xs font-bold">Floor<select name="floorNumber" required class="rounded-lg border border-slate-300 px-3 py-2 text-sm">{#each data.floors as floor}<option value={floor.floorNumber} selected={member.floorNumber === floor.floorNumber}>{floor.floorName} ({floor.seatCount})</option>{/each}</select></label>
                 <label class="grid gap-1 text-xs font-bold">Seat<input name="seatNumber" type="number" min="1" max={Math.max(...data.floors.map((floor) => floor.seatCount), 1)} value={member.seatNumber || ''} required class="w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
                 <button disabled={!data.floors.length} class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Assign seat</button>
                 <button type="button" onclick={() => resetStudentPin(member.id, member.name)} disabled={pinBusy === member.id} class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold disabled:opacity-50">{pinBusy === member.id ? 'Resetting…' : 'Reset student PIN'}</button>
+              </form>
+              <form method="POST" action="?/recordFee" class="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
+                <input type="hidden" name="studentId" value={member.id} />
+                <label class="grid gap-1 text-xs font-bold">Fee amount (₹)<input name="amount" type="number" min="1" step="1" value={Number(member.fee) || 499} required class="w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
+                <button class="rounded-lg bg-forest-900 px-4 py-2 text-sm font-bold text-white hover:bg-forest-800">Record fee &amp; activate</button>
+                <span class="text-xs text-slate-500">Records this month’s fee, activates membership and sets valid till one month.</span>
               </form>
               {#if temporaryPins[member.id]}<p role="status" class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><b>Temporary PIN (shown once):</b> <code class="select-all">{temporaryPins[member.id]}</code>. Give it to the student securely; they must change it after sign-in.</p>{/if}
               {#if pinErrors[member.id]}<p role="alert" class="mt-2 text-sm text-red-700">{pinErrors[member.id]}</p>{/if}

@@ -14,6 +14,7 @@ COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/scripts/bootstrap-db.mjs ./scripts/bootstrap-db.mjs
 COPY --from=build --chown=node:node /app/supabase/migrations/20261212000100_library_app_postgres.sql ./supabase/migrations/20261212000100_library_app_postgres.sql
+RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \

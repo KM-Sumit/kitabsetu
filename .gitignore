@@ -48,3 +48,4 @@ server/api-local*.log
 /ios
 /android
 .local-postgres.log
+uploads/
