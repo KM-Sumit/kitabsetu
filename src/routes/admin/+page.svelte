@@ -15,8 +15,9 @@
     temporaryPins[id] = '';
     try {
       const response = await fetch(`/api/admin/students/${encodeURIComponent(id)}/reset-pin`, { method: 'POST' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || 'Could not reset student PIN.');
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.message || result?.error || 'Could not reset student PIN.');
+      if (!result?.temporaryPin) throw new Error('Could not reset student PIN.');
       temporaryPins[id] = result.temporaryPin;
     } catch (cause) {
       pinErrors[id] = cause instanceof Error ? cause.message : 'Could not reset student PIN.';
@@ -31,8 +32,9 @@
     reminderResult = '';
     try {
       const response = await fetch('/api/admin/fees/whatsapp-reminders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feeMonth }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || result.error || 'Could not send reminders.');
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.message || result?.error || 'Could not send reminders.');
+      if (!result || typeof result.sent !== 'number') throw new Error('Could not send reminders.');
       reminderResult = `Sent ${result.sent}; failed ${result.failed}; opted-in students due: ${result.eligible}.`;
     } catch (cause) {
       reminderResult = cause instanceof Error ? cause.message : 'Could not send reminders.';
@@ -42,19 +44,21 @@
   }
 </script>
 
-<svelte:head><title>Admin dashboard · KitabSetu</title></svelte:head>
+<svelte:head><title>Library dashboard · KitabSetu</title></svelte:head>
 <main class="mx-auto max-w-7xl px-5 py-12 md:px-8">
   <p class="text-sm font-bold text-emerald-700">Library workspace</p>
   <h1 class="mt-2 text-4xl font-black text-forest-950">Welcome, {data.user.name}</h1>
   {#if form?.error}<p role="alert" class="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{form.error}</p>{/if}
   {#if form?.success}<p role="status" class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{form.success}</p>{/if}
-  {#if data.library}
+  {#if !data.serviceAvailable}
+    <p role="alert" class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">The library workspace is temporarily unavailable because the database cannot be reached. Please try again shortly.</p>
+  {:else if data.library}
     <p class="mt-3 text-slate-600">{data.library.name} · {data.library.place}</p>
     <section id="homepage-slide-request" class="mt-8 overflow-hidden rounded-3xl border border-emerald-950/10 bg-white shadow-sm">
       <div class="bg-gradient-to-r from-forest-950 to-emerald-800 px-6 py-5 text-white">
         <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-100">Homepage promotion</p>
         <h2 class="mt-1 text-xl font-extrabold">Request a homepage slide</h2>
-        <p class="mt-1 text-sm text-emerald-50/80">Send your library’s promotion to the Super Admin. It appears publicly only after approval and publishing.</p>
+        <p class="mt-1 text-sm text-emerald-50/80">Send your library’s promotion for review. It appears publicly only after approval and publishing.</p>
       </div>
       <div class="grid gap-6 p-6 lg:grid-cols-[1fr_.9fr]">
         <form method="POST" action="?/requestHomepageSlide" class="grid gap-4">
@@ -67,7 +71,7 @@
             <label class="grid gap-1.5 text-sm font-bold">Button label<input name="ctaLabel" maxlength="32" minlength="2" required value="Explore library" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
             <label class="grid gap-1.5 text-sm font-bold">Button link<input name="ctaUrl" maxlength="2048" required value="/libraries" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
           </div>
-          <button class="justify-self-start rounded-xl bg-forest-900 px-5 py-3 font-bold text-white hover:bg-forest-800">Send to Super Admin</button>
+          <button class="justify-self-start rounded-xl bg-forest-900 px-5 py-3 font-bold text-white hover:bg-forest-800">Send for review</button>
         </form>
         <div class="rounded-2xl bg-slate-50 p-4 sm:p-5">
           <h3 class="font-extrabold text-forest-950">Your recent requests</h3>
@@ -79,11 +83,11 @@
                 <article class="rounded-xl border border-slate-200 bg-white p-4">
                   <div class="flex flex-wrap items-start justify-between gap-2"><h4 class="font-bold text-forest-950">{slide.title}</h4><span class="rounded-full px-2.5 py-1 text-xs font-bold {slide.isPublished ? 'bg-emerald-100 text-emerald-800' : slide.status === 'rejected' ? 'bg-red-100 text-red-800' : slide.status === 'approved' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-900'}">{slide.isPublished ? 'Published' : slide.status}</span></div>
                   <p class="mt-2 text-sm leading-6 text-slate-600">{slide.body}</p>
-                  {#if slide.reviewNote}<p class="mt-2 text-sm text-slate-500">Super Admin note: {slide.reviewNote}</p>{/if}
+                  {#if slide.reviewNote}<p class="mt-2 text-sm text-slate-500">Review note: {slide.reviewNote}</p>{/if}
                 </article>
               {/each}
             </div>
-          {:else}<p class="mt-3 text-sm leading-6 text-slate-500">No slide requests yet. Your request will stay private until the Super Admin publishes it.</p>{/if}
+          {:else}<p class="mt-3 text-sm leading-6 text-slate-500">No slide requests yet. Your request will stay private until it is approved and published.</p>{/if}
         </div>
       </div>
     </section>
@@ -100,7 +104,7 @@
     <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex items-center gap-3"><MessageCircle class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Unpaid fee reminders</h2><p class="text-sm text-slate-500">Sends individual WhatsApp reminders only to students who opted in.</p></div></div>
-        <div class="flex flex-wrap items-end gap-3"><label class="grid gap-1 text-sm font-bold">Fee month<input type="month" bind:value={feeMonth} class="rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label><button onclick={sendReminders} disabled={reminderBusy} class="rounded-xl bg-forest-900 px-5 py-3 font-bold text-white disabled:opacity-60">{reminderBusy ? 'Sending…' : 'Send reminders'}</button></div>
+        <div class="flex flex-wrap items-end gap-3"><label class="grid gap-1 text-sm font-bold">Fee month<input type="month" bind:value={feeMonth} class="rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label><button type="button" onclick={sendReminders} disabled={reminderBusy} class="rounded-xl bg-forest-900 px-5 py-3 font-bold text-white disabled:opacity-60">{reminderBusy ? 'Sending…' : 'Send reminders'}</button></div>
       </div>
       {#if reminderResult}<p role="status" class="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{reminderResult}</p>{/if}
     </section>
@@ -127,6 +131,6 @@
       {:else}<p class="mt-5 text-sm text-slate-500">No student accounts are registered yet.</p>{/if}
     </section>
   {:else}
-    <p class="mt-6 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900">No library is linked to this admin account yet.</p>
+    <p class="mt-6 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900">No library is linked to this account yet.</p>
   {/if}
 </main>

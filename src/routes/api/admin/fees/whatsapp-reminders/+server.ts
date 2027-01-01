@@ -12,6 +12,7 @@ type ReminderStudent = { name: string; mobile: string | null; fee: string; paid:
 function whatsappNumber(value: string | null) {
   const digits = (value || '').replace(/\D/g, '');
   if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
   if (digits.length === 12 && digits.startsWith('91')) return digits;
   return null;
 }
@@ -44,18 +45,30 @@ async function sendTemplate(student: ReminderStudent, libraryName: string, feeMo
 }
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  if (!locals.user || locals.user.role !== 'library_admin') error(403, 'Library administrator access is required.');
+  if (!locals.user || locals.user.mustChangePassword || locals.user.role !== 'library_admin') error(403, 'Library access is required.');
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) error(400, 'Choose a valid fee month.');
   if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_NAME) error(503, 'WhatsApp Business API and an approved reminder template must be configured.');
 
-  const library = await db.query.libraries.findFirst({ where: eq(libraries.adminId, locals.user.sub) });
+  let library;
+  try {
+    library = await db.query.libraries.findFirst({ where: eq(libraries.adminId, locals.user.sub) });
+  } catch (cause) {
+    console.error('WhatsApp reminder library lookup failed:', cause);
+    error(503, 'Reminder service is temporarily unavailable. Please try again.');
+  }
   if (!library) error(404, 'Library account not found.');
-  const rows = await db.select({ name: users.name, mobile: users.mobile, fee: students.fee, paid: feePayments.amount })
-    .from(students)
-    .innerJoin(users, eq(users.id, students.userId))
-    .leftJoin(feePayments, and(eq(feePayments.studentId, students.id), eq(feePayments.feeMonth, parsed.data.feeMonth)))
-    .where(and(eq(students.libraryId, library.id), eq(students.status, 'approved'), eq(users.active, true), eq(students.whatsappOptIn, true)));
+  let rows;
+  try {
+    rows = await db.select({ name: users.name, mobile: users.mobile, fee: students.fee, paid: feePayments.amount })
+      .from(students)
+      .innerJoin(users, eq(users.id, students.userId))
+      .leftJoin(feePayments, and(eq(feePayments.studentId, students.id), eq(feePayments.feeMonth, parsed.data.feeMonth)))
+      .where(and(eq(students.libraryId, library.id), eq(students.status, 'approved'), eq(users.active, true), eq(students.whatsappOptIn, true)));
+  } catch (cause) {
+    console.error('WhatsApp reminder student lookup failed:', cause);
+    error(503, 'Reminder service is temporarily unavailable. Please try again.');
+  }
   const due = rows.filter((student) => Number(student.fee) > Number(student.paid || 0));
   let sent = 0;
   let failed = 0;

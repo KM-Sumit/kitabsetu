@@ -3,10 +3,27 @@ import { listApprovedLibraries } from '$lib/server/libraries';
 import { db } from '$lib/server/db/client';
 import { homepageSlideRequests, libraries } from '$lib/server/db/schema';
 
+function safeCtaUrl(value: string) {
+  if (value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')) return value;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' || url.protocol === 'http:') return value;
+  } catch { /* fall back to the libraries page */ }
+  return '/libraries';
+}
+
+function safeImageUrl(value: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? value : null;
+  } catch { return null; }
+}
+
 export async function load() {
   try {
     const rows = await listApprovedLibraries({ limit: 3 });
-    const slides = await db.select({
+    const slideRows = await db.select({
       id: homepageSlideRequests.id,
       title: homepageSlideRequests.title,
       body: homepageSlideRequests.body,
@@ -24,6 +41,11 @@ export async function load() {
         console.error('Published homepage slides are unavailable:', error);
         return [];
       });
+    const slides = slideRows.map((slide) => ({
+      ...slide,
+      ctaUrl: safeCtaUrl(slide.ctaUrl),
+      imageUrl: safeImageUrl(slide.imageUrl),
+    }));
     return { libraries: rows, slides, serviceAvailable: true };
   } catch (cause) {
     console.error('Home library query failed:', cause instanceof Error ? cause.message : 'Unknown error');

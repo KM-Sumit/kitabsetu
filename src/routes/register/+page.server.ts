@@ -36,7 +36,10 @@ export const actions: Actions = {
     const studentId = crypto.randomUUID();
     let aadhaarEncrypted: string;
     try { aadhaarEncrypted = encryptAadhaar(parsed.data.aadhaar); }
-    catch { return fail(503, { error: 'Secure Aadhaar storage is not configured. Contact the library administrator.' }); }
+    catch (error) {
+      console.error('Aadhaar encryption failed:', error);
+      return fail(503, { error: 'Registration is temporarily unavailable. Please try again later.' });
+    }
     try {
       const hash = await passwordHash(parsed.data.pin);
       await db.transaction(async (tx) => {
@@ -48,7 +51,7 @@ export const actions: Actions = {
       console.error('Student registration transaction failed:', error);
       const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
       if (code === '23505') return fail(409, { error: 'This mobile number may already have an account. Sign in or contact the library.' });
-      return fail(503, { error: 'Registration could not reach the database. Please try again.' });
+      return fail(503, { error: 'Registration is temporarily unavailable. Please try again later.' });
     }
     redirect(303, '/login?registered=1');
   },

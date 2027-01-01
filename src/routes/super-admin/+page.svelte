@@ -12,8 +12,9 @@
     resetPasswords[id] = '';
     try {
       const response = await fetch(`/api/super-admin/library-admins/${encodeURIComponent(id)}/reset-password`, { method: 'POST' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || 'Could not reset password.');
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.message || result?.error || 'Could not reset password.');
+      if (!result?.temporaryPassword) throw new Error('Could not reset password.');
       resetPasswords[id] = result.temporaryPassword;
     } catch (cause) {
       errors[id] = cause instanceof Error ? cause.message : 'Could not reset password.';
@@ -23,14 +24,17 @@
   }
 </script>
 
-<svelte:head><title>Super Admin · KitabSetu</title></svelte:head>
+<svelte:head><title>Platform console · KitabSetu</title></svelte:head>
 <main class="mx-auto max-w-5xl px-5 py-12 md:px-8">
-  <p class="text-sm font-bold text-emerald-700">Super Admin</p>
+  <p class="text-sm font-bold text-emerald-700">Platform console</p>
   <h1 class="mt-2 text-4xl font-black text-forest-950">Welcome, {data.user.name}</h1>
-  <p class="mt-3 text-slate-600">Library admin access is managed here. Existing passwords stay private; a reset creates a one-time temporary password.</p>
+  <p class="mt-3 text-slate-600">Library account access is managed here. Existing passwords stay private; a reset creates a one-time temporary password.</p>
+  {#if !data.serviceAvailable}
+    <p role="alert" class="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">The platform console is temporarily unavailable because the database cannot be reached. Please try again shortly.</p>
+  {:else}
   <section class="mt-8 rounded-3xl border border-emerald-950/10 bg-white p-6 shadow-sm">
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <div><p class="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Homepage controls</p><h2 class="mt-1 text-xl font-extrabold text-forest-950">Slide requests</h2><p class="mt-1 text-sm text-slate-500">Admins can request a promotion. Only you can approve, publish or remove it from the homepage.</p></div>
+      <div><p class="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Homepage controls</p><h2 class="mt-1 text-xl font-extrabold text-forest-950">Slide requests</h2><p class="mt-1 text-sm text-slate-500">Libraries can request a promotion. Only you can approve, publish or remove it from the homepage.</p></div>
       <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">{data.slideRequests.filter((slide) => slide.status === 'pending').length} awaiting review</span>
     </div>
     {#if form?.slideReviewError}<p role="alert" class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{form.slideReviewError}</p>{/if}
@@ -58,19 +62,20 @@
             {/if}
           </div>
         </article>
-      {:else}<p class="rounded-2xl bg-slate-50 p-5 text-sm text-slate-600">No slide requests yet. Admin requests will appear here for your review.</p>{/each}{/if}
+      {:else}<p class="rounded-2xl bg-slate-50 p-5 text-sm text-slate-600">No slide requests yet. New requests will appear here for your review.</p>{/each}{/if}
     </div>
   </section>
   <section class="mt-8 rounded-3xl border border-emerald-950/10 bg-white p-6">
-    <div class="flex items-center gap-3"><ShieldCheck class="text-emerald-700" size={22} /><h2 class="font-extrabold text-forest-950">Library admins</h2></div>
+    <div class="flex items-center gap-3"><ShieldCheck class="text-emerald-700" size={22} /><h2 class="font-extrabold text-forest-950">Library accounts</h2></div>
     <div class="mt-5 grid gap-3">
-      {#each data.admins as admin}
+      {#each data.admins as account}
         <article class="rounded-2xl border border-slate-200 p-4">
-          <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="font-bold text-forest-950">{admin.name}</h3><p class="text-sm text-slate-600">{admin.libraryName || 'Library not linked'} · {admin.mobile || 'Mobile number not set'} · {admin.active ? 'Active' : 'Inactive'}</p></div><button onclick={() => resetAdmin(admin.id, admin.name)} disabled={busy === admin.id} class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold disabled:opacity-60"><KeyRound size={16} />{busy === admin.id ? 'Resetting…' : 'Reset password'}</button></div>
-          {#if resetPasswords[admin.id]}<p role="status" class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><b>Temporary password (shown once):</b> <code class="select-all">{resetPasswords[admin.id]}</code><br />Share it securely with the admin. Their old sessions are invalidated, and they must change it after signing in.</p>{/if}
-          {#if errors[admin.id]}<p role="alert" class="mt-3 text-sm text-red-700">{errors[admin.id]}</p>{/if}
+          <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="font-bold text-forest-950">{account.name}</h3><p class="text-sm text-slate-600">{account.libraryName || 'Library not linked'} · {account.mobile || 'Mobile number not set'} · {account.active ? 'Active' : 'Inactive'}</p></div><button type="button" onclick={() => resetAdmin(account.id, account.name)} disabled={busy === account.id} class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold disabled:opacity-60"><KeyRound size={16} />{busy === account.id ? 'Resetting…' : 'Reset password'}</button></div>
+          {#if resetPasswords[account.id]}<p role="status" class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950"><b>Temporary password (shown once):</b> <code class="select-all">{resetPasswords[account.id]}</code><br />Share it securely with the library team. Their old sessions are invalidated, and they must change it after signing in.</p>{/if}
+          {#if errors[account.id]}<p role="alert" class="mt-3 text-sm text-red-700">{errors[account.id]}</p>{/if}
         </article>
-      {:else}<p class="text-sm text-slate-500">No library admins found.</p>{/each}
+      {:else}<p class="text-sm text-slate-500">No library accounts found.</p>{/each}
     </div>
   </section>
+  {/if}
 </main>

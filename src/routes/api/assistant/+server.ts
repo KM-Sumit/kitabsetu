@@ -9,5 +9,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) error(400, 'Enter a question up to 1,200 characters.');
   try { return json({ answer: await answerLibraryQuestion(parsed.data.question) }); }
-  catch { error(503, 'The library assistant is temporarily unavailable.'); }
+  catch (cause) {
+    console.error('Library assistant request failed:', cause instanceof Error ? cause.message : 'Unknown error');
+    error(503, 'The library assistant is temporarily unavailable.');
+  }
 };

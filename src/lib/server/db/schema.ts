@@ -108,7 +108,7 @@ export const notices = libraryApp.table('notices', {
 
 export const refreshTokens = libraryApp.table('refresh_tokens', {
   id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id),
-  expiresAt: integer('expires_at').notNull(), revoked: boolean('revoked').notNull().default(false),
+  expiresAt: bigint('expires_at', { mode: 'number' }).notNull(), revoked: boolean('revoked').notNull().default(false),
 }, (t) => [index('refresh_tokens_user_idx').on(t.userId, t.expiresAt)]);
 
 export const pinResets = libraryApp.table('pin_resets', {

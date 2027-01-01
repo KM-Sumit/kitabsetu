@@ -24,7 +24,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (claims) {
       try {
         const current = await db.query.users.findFirst({ where: eq(users.id, claims.sub), columns: { id: true, role: true, name: true, active: true, sessionVersion: true, passwordResetRequired: true } });
-        event.locals.user = current && current.active && current.sessionVersion === claims.sessionVersion
+        const validRole = current?.role === 'super_admin' || current?.role === 'library_admin' || current?.role === 'student';
+        event.locals.user = current && validRole && current.active && current.sessionVersion === claims.sessionVersion
           ? { sub: current.id, role: current.role as typeof claims.role, name: current.name, sessionVersion: current.sessionVersion, mustChangePassword: current.passwordResetRequired }
           : null;
         if (!event.locals.user) event.cookies.delete('kitabsetu_session', { path: '/' });
@@ -37,7 +38,13 @@ export const handle: Handle = async ({ event, resolve }) => {
       event.locals.user = null;
       if (token) event.cookies.delete('kitabsetu_session', { path: '/' });
     }
-    if (event.locals.user?.mustChangePassword && event.url.pathname !== '/change-password' && event.url.pathname !== '/api/health' && !event.url.pathname.startsWith('/_app/')) {
+    const pathname = event.url.pathname;
+    const allowedDuringPasswordChange = pathname === '/change-password'
+      || pathname === '/api/logout'
+      || pathname === '/api/health'
+      || pathname === '/api/metrics'
+      || pathname.startsWith('/_app/');
+    if (event.locals.user?.mustChangePassword && !allowedDuringPasswordChange) {
       if (event.url.pathname.startsWith('/api/')) {
         const response = json({ message: 'Change your temporary password before continuing.' }, { status: 403 });
         pageStatus = response.status;

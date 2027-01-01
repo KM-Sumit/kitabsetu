@@ -26,7 +26,8 @@ export async function putFile(key: string, body: Uint8Array, contentType: string
 export async function getFile(key: string, storage: 'r2' | 'local') {
   if (storage === 'r2' && s3 && bucket) {
     const response = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-    return new Uint8Array(await response.Body!.transformToByteArray());
+    if (!response.Body) throw new Error('Stored file body is empty.');
+    return new Uint8Array(await response.Body.transformToByteArray());
   }
   return new Uint8Array(await readFile(localPath(key)));
 }

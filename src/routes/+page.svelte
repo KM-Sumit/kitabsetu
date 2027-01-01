@@ -2,10 +2,11 @@
   import { ArrowLeft, ArrowRight, BookOpenCheck, CalendarCheck2, CreditCard, MapPin, UsersRound } from 'lucide-svelte';
   let { data } = $props();
   let activeSlide = $state(0);
+  const currentSlide = $derived(data.slides.length ? Math.min(activeSlide, data.slides.length - 1) : 0);
 
   function moveSlide(direction: number) {
     if (!data.slides.length) return;
-    activeSlide = (activeSlide + direction + data.slides.length) % data.slides.length;
+    activeSlide = (currentSlide + direction + data.slides.length) % data.slides.length;
   }
 </script>
 
@@ -33,7 +34,7 @@
     <section class="mx-auto max-w-7xl px-5 pt-10 md:px-8 md:pt-14" aria-label="Featured libraries">
       <div class="overflow-hidden rounded-[2rem] border border-emerald-950/10 bg-white shadow-xl shadow-emerald-950/5">
         {#each data.slides as slide, index}
-          {#if index === activeSlide}
+          {#if index === currentSlide}
             <article class="grid min-h-72 md:grid-cols-[1.05fr_.95fr]">
               <div class="flex flex-col justify-center p-7 sm:p-10 md:p-12">
                 <p class="text-xs font-black uppercase tracking-[.18em] text-emerald-700">Featured library · {slide.libraryName}</p>
@@ -55,7 +56,7 @@
         {/each}
         {#if data.slides.length > 1}
           <div class="flex items-center justify-between border-t border-slate-100 px-5 py-3 sm:px-8">
-            <p class="text-xs font-semibold text-slate-500">{activeSlide + 1} of {data.slides.length}</p>
+            <p class="text-xs font-semibold text-slate-500">{currentSlide + 1} of {data.slides.length}</p>
             <div class="flex items-center gap-2">
               <button type="button" onclick={() => moveSlide(-1)} aria-label="Previous slide" class="grid size-10 place-items-center rounded-full border border-slate-200 text-forest-900 hover:bg-emerald-50"><ArrowLeft size={17}/></button>
               <button type="button" onclick={() => moveSlide(1)} aria-label="Next slide" class="grid size-10 place-items-center rounded-full border border-slate-200 text-forest-900 hover:bg-emerald-50"><ArrowRight size={17}/></button>
@@ -67,7 +68,7 @@
   {/if}
 
   <section id="features" class="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-24">
-    <div class="max-w-2xl"><p class="text-xs font-black uppercase tracking-[.18em] text-emerald-700">Everything in one place</p><h2 class="mt-3 text-4xl font-black tracking-tight text-forest-950 md:text-5xl">Made for the daily rhythm of a library.</h2><p class="mt-4 leading-7 text-slate-600">Students and library admins use connected accounts backed by the same library records.</p></div>
+    <div class="max-w-2xl"><p class="text-xs font-black uppercase tracking-[.18em] text-emerald-700">Everything in one place</p><h2 class="mt-3 text-4xl font-black tracking-tight text-forest-950 md:text-5xl">Made for the daily rhythm of a library.</h2><p class="mt-4 leading-7 text-slate-600">Students and library teams use connected accounts backed by the same library records.</p></div>
     <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each [{icon: MapPin, title:'Find your library', text:'Browse approved locations, seat capacity and current membership.'}, {icon:UsersRound,title:'Manage memberships',text:'Review requests, assign seats and manage student accounts.'}, {icon:CalendarCheck2,title:'Track attendance',text:'Use a library QR code for fast check-in and attendance history.'}, {icon:CreditCard,title:'Keep fee records clear',text:'Record payments and expenses, then review monthly summaries.'}, {icon:BookOpenCheck,title:'Share useful updates',text:'Post notices and keep students informed about library updates.'}, {icon:ArrowRight,title:'Use web or mobile',text:'Access your library from the website or the Android app.'}] as item}
         <article class="rounded-3xl border border-emerald-950/10 bg-white p-6 shadow-sm"><span class="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700"><item.icon size={22}/></span><h3 class="mt-5 text-lg font-extrabold text-forest-950">{item.title}</h3><p class="mt-2 text-sm leading-6 text-slate-600">{item.text}</p></article>
