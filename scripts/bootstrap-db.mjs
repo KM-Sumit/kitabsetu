@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomBytes, randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import postgres from 'postgres';
 
 const url = process.env.DATABASE_URL?.trim();
@@ -191,6 +193,63 @@ try {
     END $$;
   `).simple();
 
+  async function ensureInitialPlatformAccount() {
+    const [{ count }] = await sql`select count(*)::int as count from library_app.users where role = 'super_admin'`;
+    if (count > 0) {
+      console.log('Platform account already present; existing credentials preserved.');
+      return;
+    }
+
+    const envValue = (...names) => {
+      for (const name of names) {
+        const value = process.env[name]?.trim();
+        if (value) return value;
+      }
+      return '';
+    };
+    const emails = ['ADMIN_EMAILS', 'ADMIN_EMAIL', 'SUPERADMIN_EMAIL', 'SUPER_ADMIN_EMAIL']
+      .flatMap((name) => (process.env[name] ?? '').split(','))
+      .map((value) => value.trim().toLowerCase())
+      .filter((value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value));
+    const email = emails[0] ?? '';
+    const configuredUsername = envValue('SUPERADMIN_USERNAME', 'SUPER_ADMIN_USERNAME', 'ADMIN_USERNAME');
+    const configuredPassword = envValue('SUPERADMIN_PASSWORD', 'SUPER_ADMIN_PASSWORD', 'ADMIN_PASSWORD');
+    const providedPassword = configuredPassword.length >= 8 ? configuredPassword : '';
+    const generatedPassword = !providedPassword;
+    const password = providedPassword || randomBytes(12).toString('base64url');
+    const username = (configuredUsername || (email ? '' : 'superadmin')).toLowerCase();
+
+    let existing = null;
+    if (email) {
+      [existing] = await sql`select id from library_app.users where lower(email) = ${email} limit 1`;
+    }
+    if (!existing && username) {
+      [existing] = await sql`select id from library_app.users where lower(username) = ${username} limit 1`;
+    }
+
+    const hash = await bcrypt.hash(password, 12);
+    if (existing) {
+      await sql`
+        update library_app.users
+        set role = 'super_admin', active = true, password_hash = ${hash}, password_reset_required = false
+        where id = ${existing.id}
+      `;
+    } else {
+      await sql`
+        insert into library_app.users (id, role, name, username, mobile, password_hash, active, email)
+        values (${randomUUID()}, 'super_admin', 'Platform Team', ${username || null}, null, ${hash}, true, ${email || null})
+      `;
+    }
+
+    const label = email || username;
+    if (generatedPassword) {
+      console.log(`Initial platform account created for ${label}. Temporary password: ${password} (save it now; shown only on this startup).`);
+    } else {
+      console.log(`Initial platform account ready for ${label}.`);
+    }
+  }
+
+  await ensureInitialPlatformAccount();
   console.log('Database bootstrap complete.');
 } catch (error) {
   console.error('Database bootstrap failed:', error);

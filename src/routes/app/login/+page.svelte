@@ -41,13 +41,13 @@
       <label class="ks-field">
         <span class="ks-field-icon"><Phone size={19} /></span>
         <span class="ks-field-inner">
-          <span class="ks-field-label">{data.role === 'team' ? 'Email or Mobile Number' : 'Mobile Number'}</span>
+          <span class="ks-field-label">{data.role === 'team' ? 'Email, Mobile or Username' : 'Mobile Number'}</span>
           <input
             name="identifier"
             type="text"
-            inputmode={data.role === 'team' ? 'email' : 'tel'}
+            inputmode={data.role === 'team' ? 'text' : 'tel'}
             autocomplete="username"
-            placeholder="9876543210"
+            placeholder={data.role === 'team' ? 'Email, mobile or username' : '9876543210'}
             bind:value={identifier}
             required
           />
