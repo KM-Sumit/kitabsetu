@@ -37,7 +37,7 @@
             <button class="rounded-xl border border-emerald-950/15 px-4 py-2.5 font-semibold text-forest-900 hover:bg-emerald-50">Sign out</button>
           </form>
         {:else}
-          <a class="rounded-xl bg-forest-900 px-5 py-3 text-white hover:bg-forest-800" href="/login">Sign in</a>
+          <a class="rounded-xl bg-forest-900 px-5 py-3 text-white hover:bg-forest-800" href="/app/login">Sign in</a>
         {/if}
       </nav>
       <button type="button" class="grid size-10 place-items-center rounded-xl bg-emerald-50 text-forest-900 md:hidden" onclick={() => (menuOpen = !menuOpen)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="mobile-menu">
@@ -56,8 +56,8 @@
               <button class="w-full rounded-xl border border-emerald-950/15 px-4 py-3 font-semibold text-forest-900 hover:bg-emerald-50">Sign out</button>
             </form>
           {:else}
-            <a class="rounded-xl px-3 py-3 hover:bg-emerald-50" href="/register" onclick={closeMenu}>Create student account</a>
-            <a class="mt-2 rounded-xl bg-forest-900 px-4 py-3 text-center text-white hover:bg-forest-800" href="/login" onclick={closeMenu}>Sign in</a>
+            <a class="rounded-xl px-3 py-3 hover:bg-emerald-50" href="/app/register" onclick={closeMenu}>Create student account</a>
+            <a class="mt-2 rounded-xl bg-forest-900 px-4 py-3 text-center text-white hover:bg-forest-800" href="/app/login" onclick={closeMenu}>Sign in</a>
           {/if}
         </div>
       </nav>
@@ -73,12 +73,12 @@
       <span>© {new Date().getFullYear()} KitabSetu</span>
       <div class="flex flex-wrap items-center gap-5">
         <a href="/libraries">Libraries</a>
-        {#if data.signedIn && !data.mustChangePassword}<a href={data.homePath}>Dashboard</a>{:else if !data.signedIn}<a href="/register">Create account</a>{/if}
+        {#if data.signedIn && !data.mustChangePassword}<a href={data.homePath}>Dashboard</a>{:else if !data.signedIn}<a href="/app/register">Create account</a>{/if}
         <a href="/privacy">Privacy policy</a>
         {#if data.signedIn}
           <form method="POST" action="/api/logout" class="m-0"><button class="hover:text-emerald-800">Sign out</button></form>
         {:else}
-          <a href="/login">Sign in</a>
+          <a href="/app/login">Sign in</a>
         {/if}
       </div>
     </div>

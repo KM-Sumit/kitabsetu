@@ -9,14 +9,14 @@ import { users } from '$lib/server/db/schema';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
-  if (!locals.user) redirect(303, '/login');
+  if (!locals.user) redirect(303, '/app/login');
   if (!locals.user.mustChangePassword) redirect(303, roleHomePath(locals.user.role));
   return { user: locals.user };
 };
 
 export const actions: Actions = {
   default: async ({ request, locals, cookies }) => {
-    if (!locals.user) redirect(303, '/login');
+    if (!locals.user) redirect(303, '/app/login');
     if (!locals.user.mustChangePassword) redirect(303, roleHomePath(locals.user.role));
     const form = await request.formData();
     const parsed = z.object({ password: z.string().min(8).max(128), confirm: z.string().min(8).max(128) }).safeParse({ password: form.get('password'), confirm: form.get('confirm') });

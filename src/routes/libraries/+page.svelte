@@ -24,5 +24,5 @@
   {:else}
     <p class="mt-10 rounded-2xl border border-emerald-950/10 bg-white p-6 text-sm text-slate-600">{data.serviceAvailable ? 'No approved libraries are listed yet.' : 'Library details are temporarily unavailable. Please try again shortly.'}</p>
   {/if}
-  <p class="mt-8 text-sm text-slate-500">Already a member? <a class="font-bold text-emerald-800" href="/login">Sign in</a></p>
+  <p class="mt-8 text-sm text-slate-500">Already a member? <a class="font-bold text-emerald-800" href="/app/login">Sign in</a></p>
 </main>

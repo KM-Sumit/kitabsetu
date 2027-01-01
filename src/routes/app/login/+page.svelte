@@ -26,9 +26,7 @@
     </div>
 
     <h1>Welcome Back <span aria-hidden="true">👋</span></h1>
-    <p class="ks-page-subtitle center">
-      {data.role === 'team' ? 'Sign in to your library team account' : 'Sign in to your student account'}
-    </p>
+    <p class="ks-page-subtitle center">Sign in with your email, mobile number or username</p>
 
     {#if data.registered}
       <p class="ks-alert ks-alert-success" role="status">Registration received. Sign in once your library activates your membership.</p>
@@ -41,13 +39,13 @@
       <label class="ks-field">
         <span class="ks-field-icon"><Phone size={19} /></span>
         <span class="ks-field-inner">
-          <span class="ks-field-label">{data.role === 'team' ? 'Email, Mobile or Username' : 'Mobile Number'}</span>
+          <span class="ks-field-label">Email, mobile or username</span>
           <input
             name="identifier"
             type="text"
-            inputmode={data.role === 'team' ? 'text' : 'tel'}
+            inputmode="text"
             autocomplete="username"
-            placeholder={data.role === 'team' ? 'Email, mobile or username' : '9876543210'}
+            placeholder="Email, mobile or username"
             bind:value={identifier}
             required
           />
@@ -57,7 +55,7 @@
       <label class="ks-field">
         <span class="ks-field-icon"><LockKeyhole size={18} /></span>
         <span class="ks-field-inner">
-          <span class="ks-field-label">Password</span>
+          <span class="ks-field-label">Password or PIN</span>
           <input
             name="password"
             type={showPassword ? 'text' : 'password'}

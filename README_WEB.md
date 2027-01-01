@@ -64,6 +64,26 @@ service's `/api/health`, not PostgreSQL's port.
 Never commit `.env` or provider secrets. Keep Razorpay keys server-side; use
 test-mode credentials until the payment flow is verified end to end.
 
+## Demo data
+
+Seed three approved demo libraries with sample members, fee payments,
+attendance and notices into the local `kitabsetu` database:
+
+```sh
+npm run seed:demo
+```
+
+The command is idempotent and refuses to run in production or against any
+database other than local `kitabsetu`. It creates:
+
+- **KitabSetu Demo Library** (Bhopal) — library admin `demo-library-admin` / `DemoLibraryAdmin#123`
+- **Vidya Study Hub** (Indore) — library admin `demo-vidya-admin` / `DemoLibraryAdmin#123`
+- **Saraswati Reading Room** (Jabalpur) — library admin `demo-saraswati-admin` / `DemoLibraryAdmin#123`
+- Super Admin `demo-super-admin` / `DemoSuperAdmin#123`
+- Student `demo-student` / `DemoStudent#123` (additional demo students use usernames such as `demo-student-aarav` with the same password)
+
+Mobile numbers are also accepted as sign-in identifiers.
+
 ## Admin login and deployment checks
 
 Set these server-only variables (for example in Dokploy's environment settings):

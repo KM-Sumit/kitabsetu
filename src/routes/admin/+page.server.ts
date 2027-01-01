@@ -22,7 +22,7 @@ class FloorLayoutError extends Error {}
 class SeatTakenError extends Error {}
 
 export const load: PageServerLoad = async ({ locals }) => {
-  if (!locals.user) redirect(303, '/login');
+  if (!locals.user) redirect(303, '/app/login');
   if (locals.user.mustChangePassword) redirect(303, '/change-password');
   if (locals.user.role !== 'library_admin') redirect(303, roleHomePath(locals.user.role));
   try {

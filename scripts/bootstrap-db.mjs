@@ -215,6 +215,9 @@ try {
     const configuredUsername = envValue('SUPERADMIN_USERNAME', 'SUPER_ADMIN_USERNAME', 'ADMIN_USERNAME');
     const configuredPassword = envValue('SUPERADMIN_PASSWORD', 'SUPER_ADMIN_PASSWORD', 'ADMIN_PASSWORD');
     const providedPassword = configuredPassword.length >= 8 ? configuredPassword : '';
+    if (configuredPassword && !providedPassword) {
+      console.warn('Configured platform password is shorter than 8 characters and was ignored.');
+    }
     const generatedPassword = !providedPassword;
     const password = providedPassword || randomBytes(12).toString('base64url');
     const username = (configuredUsername || (email ? '' : 'superadmin')).toLowerCase();
@@ -226,26 +229,23 @@ try {
     if (!existing && username) {
       [existing] = await sql`select id from library_app.users where lower(username) = ${username} limit 1`;
     }
+    if (existing) {
+      // Never rewrite an existing user's credentials or role during bootstrap.
+      console.warn('Initial platform account was not created because the configured email or username already belongs to an existing account. Existing account left unchanged.');
+      return;
+    }
 
     const hash = await bcrypt.hash(password, 12);
-    if (existing) {
-      await sql`
-        update library_app.users
-        set role = 'super_admin', active = true, password_hash = ${hash}, password_reset_required = false
-        where id = ${existing.id}
-      `;
-    } else {
-      await sql`
-        insert into library_app.users (id, role, name, username, mobile, password_hash, active, email)
-        values (${randomUUID()}, 'super_admin', 'Platform Team', ${username || null}, null, ${hash}, true, ${email || null})
-      `;
-    }
+    await sql`
+      insert into library_app.users (id, role, name, username, mobile, password_hash, active, email, password_reset_required)
+      values (${randomUUID()}, 'super_admin', 'Platform Team', ${username || null}, null, ${hash}, true, ${email || null}, ${generatedPassword})
+    `;
 
     const label = email || username;
     if (generatedPassword) {
-      console.log(`Initial platform account created for ${label}. Temporary password: ${password} (save it now; shown only on this startup).`);
+      console.log(`Initial platform account created for ${label}. Temporary password: ${password} (shown only on this startup; a new password is required at first sign-in).`);
     } else {
-      console.log(`Initial platform account ready for ${label}.`);
+      console.log(`Initial platform account created for ${label} using the configured platform password.`);
     }
   }
 

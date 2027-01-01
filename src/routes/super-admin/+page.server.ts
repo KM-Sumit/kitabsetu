@@ -13,7 +13,7 @@ const parseSlideId = (form: FormData) => {
 };
 
 export const load: PageServerLoad = async ({ locals }) => {
-  if (!locals.user) redirect(303, '/login');
+  if (!locals.user) redirect(303, '/app/login');
   if (locals.user.mustChangePassword) redirect(303, '/change-password');
   if (locals.user.role !== 'super_admin') redirect(303, roleHomePath(locals.user.role));
   try {
