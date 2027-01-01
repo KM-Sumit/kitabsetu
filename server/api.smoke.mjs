@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const root = resolve('.');
-const temp = await mkdtemp(join(tmpdir(), 'cm-library-api-'));
+const temp = await mkdtemp(join(tmpdir(), 'kitabsetu-api-'));
 const port = 41000 + Math.floor(Math.random() * 10000);
 const gatewayServer = createServer();
 const gatewayOrders = new Map();
@@ -147,7 +147,7 @@ try {
   assert.ok(report.response.headers.get('content-type').includes('text/csv'));
   assert.match(report.data, /Direct Member/);
   const adminQr = await request('admin/attendance/qr', { token: adminToken });
-  assert.match(adminQr.data.qrPayload, /^CM-LIBRARY-ENTRY:[\w-]+:[A-Za-z0-9_-]+$/);
+  assert.match(adminQr.data.qrPayload, /^KITABSETU-ENTRY:[\w-]+:[A-Za-z0-9_-]+$/);
   assert.match(adminQr.data.qrDataUrl, /^data:image\/png;base64,/);
   const sameAdminQr = await request('admin/attendance/qr', { token: adminToken });
   assert.equal(sameAdminQr.data.qrPayload, adminQr.data.qrPayload, 'The library attendance QR remains stable.');
@@ -271,7 +271,7 @@ try {
   const expiredAdminLogin=await request('auth/login',{method:'POST',body:{identifier:'smoke-admin',pin:'SmokeAdminPass2026!'}});
   assert.equal((await request('admin/students',{token:expiredAdminLogin.data.accessToken})).response.status,403,'expired subscription blocks normal admin operations');
   assert.equal((await request('admin/subscriptions/checkout-order',{method:'POST',token:expiredAdminLogin.data.accessToken,body:{planId:'basic'}})).response.status,201,'expired library retains access to renewal checkout');
-  console.log('CM Library API smoke test passed: authentication/authorization, registration, seat overlap, attendance, duplicate fees, subscription expiry and renewal, Razorpay mock order/auth errors, signature and captured-status verification, amount/currency/order validation, retry/failure, raw-body webhook validation, and duplicate activation prevention.');
+  console.log('KitabSetu API smoke test passed: authentication/authorization, registration, seat overlap, attendance, duplicate fees, subscription expiry and renewal, Razorpay mock order/auth errors, signature and captured-status verification, amount/currency/order validation, retry/failure, raw-body webhook validation, and duplicate activation prevention.');
 } catch (error) {
   console.error(error);
   if (serverOutput) console.error(serverOutput);

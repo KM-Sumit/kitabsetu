@@ -57,7 +57,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   // The .env API host is for native builds and can be stale on a developer's LAN.
   const configuredBaseUrl = browserApiBaseUrl || explicitBaseUrl || 'http://192.168.1.12:4000/v1';
   const baseUrl = configuredBaseUrl?.trim().replace(/\/$/, '');
-  if (!baseUrl) throw new ApiError('CM Library API is not configured.');
+  if (!baseUrl) throw new ApiError('KitabSetu API is not configured.');
 
   const isLocalDevelopment = /^(http:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.))/i.test(baseUrl);
   const isLoopbackBrowserPreview = Platform.OS === 'web'
@@ -65,7 +65,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   const allowLocalHttp = isLocalDevelopment && (__DEV__ || isLoopbackBrowserPreview);
   if (!baseUrl.startsWith('https://') && !allowLocalHttp) {
-    throw new ApiError('Use HTTPS for the CM Library API outside local development.');
+    throw new ApiError('Use HTTPS for the KitabSetu API outside local development.');
   }
 
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -89,7 +89,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       if (accessToken) response = await send(accessToken);
     }
   } catch {
-    throw new ApiError('Could not reach the CM Library API. Check your connection.');
+    throw new ApiError('Could not reach the KitabSetu API. Check your connection.');
   }
 
   if (response.status === 204) return undefined as T;
@@ -101,7 +101,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (!response.ok) {
     const serverMessage = payload && typeof payload === 'object' && 'message' in payload && typeof payload.message === 'string'
       ? payload.message
-      : `CM Library API request failed (HTTP ${response.status}).`;
+      : `KitabSetu API request failed (HTTP ${response.status}).`;
     throw new ApiError(serverMessage, response.status);
   }
   return payload as T;

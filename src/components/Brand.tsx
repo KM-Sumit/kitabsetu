@@ -13,7 +13,7 @@ export function Brand({ themed = false }: { themed?: boolean }) {
         <BookOpenCheck color={colors.primary} size={23} strokeWidth={2.2} />
       </View>
       <View>
-        <Text variant="titleLarge" style={[styles.name,{ color: colors.text }]}>CM Library</Text>
+        <Text variant="titleLarge" style={[styles.name,{ color: colors.text }]}>KitabSetu</Text>
         <Text variant="labelSmall" style={[styles.subtitle,{ color: colors.muted }]}>Library Management System</Text>
       </View>
     </View>

@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import type { Notice } from '../api/contracts';
 
-function keyFor(studentId: string) { return `cm-library.notices.seen.${studentId}`; }
+function keyFor(studentId: string) { return `kitabsetu.notices.seen.${studentId}`; }
 
 export async function getUnreadNoticeCount(studentId: string, notices: Notice[]) {
   try {

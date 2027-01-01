@@ -1,4 +1,4 @@
-# KitabSetu / CM Library monitoring stack.
+# KitabSetu monitoring stack.
 # Adapted from the UCI monitoring stack for KitabSetu:
 #   Grafana + Prometheus + Loki + Alloy + Telegraf + exporters.
 #
@@ -606,7 +606,7 @@ configs:
                     "datasourceUid": "prometheus",
                     "model": {
                       "refId": "A",
-                      "expr": "max by (container_name) (rate(docker_container_cpu_usage_total{container_name=~\".*kitabsetu.*|.*cm-library.*\",cpu=\"cpu-total\"}[2m])) / 1e9",
+                      "expr": "max by (container_name) (rate(docker_container_cpu_usage_total{container_name=~\".*kitabsetu.*\",cpu=\"cpu-total\"}[2m])) / 1e9",
                       "instant": true,
                       "range": false,
                       "datasource": {
@@ -667,7 +667,7 @@ configs:
                     "datasourceUid": "prometheus",
                     "model": {
                       "refId": "A",
-                      "expr": "count by (container_name) (time() - docker_container_status_started_at{container_name=~\".*kitabsetu.*|.*cm-library.*\"} / 1e9 < 300)",
+                      "expr": "count by (container_name) (time() - docker_container_status_started_at{container_name=~\".*kitabsetu.*\"} / 1e9 < 300)",
                       "instant": true,
                       "range": false,
                       "datasource": {
@@ -906,11 +906,11 @@ configs:
     content: |
       {
         "uid": "kitabsetu-overview",
-        "title": "KitabSetu / CM Library \u2014 Overview",
-        "description": "Site, API, database, container and log health for KitabSetu (CM Library).",
+        "title": "KitabSetu \u2014 Overview",
+        "description": "Site, API, database, container and log health for KitabSetu.",
         "tags": [
           "kitabsetu",
-          "cm-library"
+          "kitabsetu"
         ],
         "timezone": "browser",
         "schemaVersion": 39,
@@ -1672,7 +1672,7 @@ configs:
             "targets": [
               {
                 "refId": "A",
-                "expr": "sum by (container_name) (rate(docker_container_cpu_usage_total{container_name=~\".*kitabsetu.*|.*cm-library.*\",cpu=\"cpu-total\"}[2m])) / 1e9",
+                "expr": "sum by (container_name) (rate(docker_container_cpu_usage_total{container_name=~\".*kitabsetu.*\",cpu=\"cpu-total\"}[2m])) / 1e9",
                 "legendFormat": "{{container_name}}",
                 "datasource": {
                   "type": "prometheus",
@@ -1729,7 +1729,7 @@ configs:
             "targets": [
               {
                 "refId": "A",
-                "expr": "sum by (container_name) (docker_container_mem_usage{container_name=~\".*kitabsetu.*|.*cm-library.*\"})",
+                "expr": "sum by (container_name) (docker_container_mem_usage{container_name=~\".*kitabsetu.*\"})",
                 "legendFormat": "{{container_name}}",
                 "datasource": {
                   "type": "prometheus",
@@ -2340,7 +2340,7 @@ configs:
             "targets": [
               {
                 "refId": "A",
-                "expr": "{service=~\"kitabsetu-.*|cm-library-.*\"}",
+                "expr": "{service=~\"kitabsetu-.*\"}",
                 "queryType": "range",
                 "datasource": {
                   "type": "loki",
@@ -2377,7 +2377,7 @@ configs:
             "targets": [
               {
                 "refId": "A",
-                "expr": "{service=~\"kitabsetu-.*|cm-library-.*\", level=\"error\"}",
+                "expr": "{service=~\"kitabsetu-.*\", level=\"error\"}",
                 "queryType": "range",
                 "datasource": {
                   "type": "loki",
@@ -2460,9 +2460,6 @@ configs:
               regex: '(?:.*-)?((?:kitabsetu|kmon)-.+)-[0-9]+'
               target_label: service
             - source_labels: [container_name]
-              regex: '(?:.*-)?(cm-library-.+)-[0-9]+'
-              target_label: service
-            - source_labels: [container_name]
               regex: '.+\.([0-9]+)\..+'
               target_label: replica
         - job_name: monitoring
@@ -2523,10 +2520,10 @@ configs:
       discovery.relabel "kitabsetu" {
         targets = discovery.docker.all.targets
 
-        // Keep only KitabSetu/CM Library containers and this monitoring stack.
+        // Keep only KitabSetu containers and this monitoring stack.
         rule {
           source_labels = ["__meta_docker_container_name"]
-          regex         = "/(?:.*-)?(?:kitabsetu|cm-library|cm_library|kmon)[^/]*"
+          regex         = "/(?:.*-)?(?:kitabsetu|kmon)[^/]*"
           action        = "keep"
         }
 
@@ -2544,12 +2541,6 @@ configs:
         rule {
           source_labels = ["container"]
           regex         = "(?:.*-)?((?:kitabsetu|kmon)-.+)-[0-9]+"
-          target_label  = "service"
-        }
-
-        rule {
-          source_labels = ["container"]
-          regex         = "(?:.*-)?(cm-library-.+)-[0-9]+"
           target_label  = "service"
         }
       }
@@ -2621,8 +2612,8 @@ configs:
       [[inputs.docker]]
         endpoint = "tcp://kitabsetu-docker-api:2375"
         timeout = "20s"
-        # Only KitabSetu / CM Library containers and this monitoring stack.
-        container_name_include = ["*kitabsetu*", "*cm-library*", "*cm_library*", "*kmon*"]
+        # Only KitabSetu containers and this monitoring stack.
+        container_name_include = ["*kitabsetu*", "*kmon*"]
         container_state_include = ["running", "restarting"]
         perdevice_include = []
         total_include = ["cpu", "network"]
@@ -2666,7 +2657,7 @@ networks:
     external: true
   # PostgreSQL network for the exporter. Defaults to dokploy-network; set
   # KITABSETU_DB_NETWORK if the app's database only lives on its own Compose
-  # project network (for example cm-library-main_default).
+  # project network (for example kitabsetu-main_default).
   kitabsetu-db:
     external: true
     name: ${KITABSETU_DB_NETWORK:-dokploy-network}

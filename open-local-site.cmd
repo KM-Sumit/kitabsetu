@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 set "WEB_PORT=8084"
-start "CM Library local server" cmd /k "npm run web:local"
+start "KitabSetu local server" cmd /k "npm run web:local"
 set "API_READY="
 set "WEB_READY="
 for /L %%i in (1,1,45) do (
@@ -13,17 +13,17 @@ for /L %%i in (1,1,45) do (
 )
 :services_ready
 if not defined API_READY if not defined WEB_READY (
-  echo CM Library API and website did not become ready. Check the CM Library local server window for errors.
+  echo KitabSetu API and website did not become ready. Check the KitabSetu local server window for errors.
   pause
   exit /b 1
 )
 if not defined API_READY (
-  echo CM Library API did not become ready. Check the CM Library local server window for errors.
+  echo KitabSetu API did not become ready. Check the KitabSetu local server window for errors.
   pause
   exit /b 1
 )
 if not defined WEB_READY (
-  echo CM Library website did not become ready. Check the CM Library local server window for errors.
+  echo KitabSetu website did not become ready. Check the KitabSetu local server window for errors.
   pause
   exit /b 1
 )

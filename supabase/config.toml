@@ -15,4 +15,4 @@ enabled = true
 [auth]
 enabled = true
 site_url = "http://localhost:8084"
-additional_redirect_urls = ["exp://localhost:8081", "cmlibrary://"]
+additional_redirect_urls = ["exp://localhost:8081", "kitabsetu://"]

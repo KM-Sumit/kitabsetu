@@ -6,7 +6,7 @@ export async function showUnseenAlertNotifications(role: 'library_admin'|'super_
   const channelId='library-alerts';
   for(const alert of alerts){
     if(alert.readAt)continue;
-    const key=`cm-library.local-alert.${role}.${alert.id}`;
+    const key=`kitabsetu.local-alert.${role}.${alert.id}`;
     try{
       if(await SecureStore.getItemAsync(key))continue;
       await Notifications.scheduleNotificationAsync({content:{title:alert.title,body:alert.body,data:{alertId:alert.id,kind:alert.kind},sound:'default',...(role==='library_admin'?{channelId}:{})},trigger:null});

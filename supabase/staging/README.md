@@ -8,7 +8,7 @@ the SQL or importer until the staging project and this plan are approved.
 
 The repository currently contains two independent PostgreSQL models:
 
-1. `supabase/migrations/20261115000100_cm_library_core.sql` and
+1. `supabase/migrations/20261115000100_kitabsetu_core.sql` and
    `20261119000100_half_day_seat_bookings.sql` define the Supabase Auth/RLS
    `public.*` model.
 2. `supabase/migrations/20261125000100_express_api_tables.sql` defines a

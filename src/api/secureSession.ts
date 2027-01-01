@@ -1,8 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-const ACCESS_TOKEN_KEY = 'cm_library_access_token';
-const REFRESH_TOKEN_KEY = 'cm_library_refresh_token';
+const ACCESS_TOKEN_KEY = 'kitabsetu_access_token';
+const REFRESH_TOKEN_KEY = 'kitabsetu_refresh_token';
 
 function browserStorage() {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;

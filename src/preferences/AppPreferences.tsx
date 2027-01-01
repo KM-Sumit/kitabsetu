@@ -12,7 +12,7 @@ type AppPreferencesValue = {
 };
 
 const PreferencesContext = createContext<AppPreferencesValue | null>(null);
-const LANGUAGE_KEY = 'cm-library.language';
+const LANGUAGE_KEY = 'kitabsetu.language';
 
 export function AppPreferencesProvider({ children }: PropsWithChildren) {
   const [language, setLanguageValue] = useState<AppLanguage>('en');

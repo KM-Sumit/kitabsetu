@@ -17,7 +17,7 @@ export function getPostgresPool() {
 
   pool = new Pool({
     connectionString,
-    application_name: 'cm-library-express-staging',
+    application_name: 'kitabsetu-express-staging',
     max: Number(process.env.PG_POOL_MAX || 8),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,

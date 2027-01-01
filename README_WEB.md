@@ -120,11 +120,11 @@ Quick start:
 1. Set `GRAFANA_HOST`, `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL`, and
    `KITABSETU_PG_DSN` in the Dokploy Compose service. Optionally set the
    `SMTP_*` variables for email alerts and `KITABSETU_DB_NETWORK` if PostgreSQL
-   is only on the app's Compose network (for example `cm-library-main_default`).
+   is only on the app's Compose network (for example `kitabsetu-main_default`).
 2. Deploy `docker-compose.monitoring.yml` as a new Compose service in Dokploy.
 3. Map a domain (for example `monitor.kitabsetu.online`) to service
    `kitabsetu-grafana` port `3000` and sign in to view the provisioned
-   **KitabSetu / CM Library — Overview** dashboard.
+   **KitabSetu — Overview** dashboard.
 
 The stack publishes no host ports; only Grafana should be exposed through a
 domain. The app exposes `GET /api/metrics` for Prometheus and

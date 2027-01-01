@@ -1,7 +1,7 @@
-# KitabSetu / CM Library monitoring
+# KitabSetu monitoring
 
 `docker-compose.monitoring.yml` is a separate Dokploy Compose stack for
-KitabSetu / CM Library. It adds Grafana, Prometheus, Loki, Alloy, Telegraf,
+KitabSetu. It adds Grafana, Prometheus, Loki, Alloy, Telegraf,
 and exporters without changing the application stack, its PostgreSQL data, or
 its existing users and passwords. It only reads operational metrics and logs;
 it does not write application data.
@@ -88,7 +88,7 @@ Grafana password with `openssl rand -base64 24` (use at least 8 characters).
 | `ALERT_EMAIL` | Yes | `you@example.com` | Recipient for Grafana alert notifications. |
 | `KITABSETU_PG_DSN` | Yes | `postgresql://kitabsetu:URL_ENCODED_PASSWORD@postgres:5432/kitabsetu` | PostgreSQL URL only (never HTTP). Use the PostgreSQL port (`5432`), not a public domain. Percent-encode special characters in the password (`@`, `:`, `/`, `#`, etc.). Use the internal Compose service name of the database (for the bundled Compose file this is `postgres`). |
 | `KITABSETU_PG_SSLMODE` | No | `disable` | The bundled Docker PostgreSQL has no TLS, and `lib/pq` defaults to `require`, so the default here is `disable`. Set `require`/`verify-full` if your database enforces TLS. A `?sslmode=...` value inside `KITABSETU_PG_DSN` overrides this. |
-| `KITABSETU_DB_NETWORK` | No | `dokploy-network` | External Docker network where PostgreSQL is reachable. Set this if the database only lives on the app Compose project's network, for example `cm-library-main_default`. |
+| `KITABSETU_DB_NETWORK` | No | `dokploy-network` | External Docker network where PostgreSQL is reachable. Set this if the database only lives on the app Compose project's network, for example `kitabsetu-main_default`. |
 | `SMTP_HOST` | No | `smtp.example.com` | Enables Grafana SMTP when non-empty. Without SMTP, alerts are still visible in Grafana, but email delivery is not possible. |
 | `SMTP_PORT` | No | `587` | SMTP port. |
 | `SMTP_USER` | No | `mailer@example.com` | SMTP username, if required. |
@@ -113,9 +113,9 @@ queries. If you prefer, create a dedicated read-only monitoring role with the
    the table above (plus optional SMTP and `KITABSETU_DB_NETWORK` values).
 4. Make sure PostgreSQL is reachable:
    - If PostgreSQL is the `postgres` service from this repository's
-     `docker-compose.yml` (Compose project `cm-library-main`), its network is
-     normally `cm-library-main_default` and its service name is `postgres`.
-     Set `KITABSETU_DB_NETWORK=cm-library-main_default` if it is not on
+     `docker-compose.yml` (Compose project `kitabsetu-main`), its network is
+     normally `kitabsetu-main_default` and its service name is `postgres`.
+     Set `KITABSETU_DB_NETWORK=kitabsetu-main_default` if it is not on
      `dokploy-network`. Keep the DSN host as `postgres` and port `5432`.
    - If PostgreSQL is a separate Dokploy database, use its internal service or
      container name on a shared Docker network and set
@@ -131,7 +131,7 @@ queries. If you prefer, create a dedicated read-only monitoring role with the
    `KitabSetu` dashboard folder, the email contact point, and all alert rules
    automatically on startup. Restart policy is `unless-stopped`.
 7. Open `https://<GRAFANA_HOST>` and sign in with `GRAFANA_ADMIN_USER` and
-   `GRAFANA_ADMIN_PASSWORD`. The home dashboard is **KitabSetu / CM Library —
+   `GRAFANA_ADMIN_PASSWORD`. The home dashboard is **KitabSetu —
    Overview** under the `KitabSetu` folder.
 8. Verify the stack:
    - Readiness cards should show **Site up (public) = 1**, **App metrics
@@ -203,7 +203,7 @@ than editing them in the UI (UI changes are overwritten).
 - Prometheus: 15 days or 5 GB, whichever is reached first (`prometheus_data`
   volume).
 - Loki: 14 days on filesystem storage (`loki_data` volume), with ingestion
-  limits and only KitabSetu/CM Library and monitoring containers included.
+  limits and only KitabSetu and monitoring containers included.
 - Alloy: drops noisy info/debug logs from monitoring services, labels levels,
   and skips logs older than one hour on initial startup; it resumes tailing new
   logs after restarts.
@@ -235,8 +235,8 @@ than editing them in the UI (UI changes are overwritten).
   returning `200` with `kitabsetu_database_up 1`. If your public domain is not
   `kitabsetu.online`, update the `kitabsetu-app`, `uptime`, and `uptime-public`
   targets and the Blackbox `Host`/SNI in `docker-compose.monitoring.yml`.
-- **No logs in Loki**: confirm the app container names contain `kitabsetu`,
-  `cm-library`, `cm_library`, or `kmon` and check `kitabsetu-alloy` logs. New
+- **No logs in Loki**: confirm the app container names contain `kitabsetu` or
+  `kmon` and check `kitabsetu-alloy` logs. New
   containers are discovered every 15 seconds; old logs are not replayed.
 - **Alert emails not delivered**: set `SMTP_HOST` (and credentials/port if
   required) and `SMTP_FROM`, then use the contact point test in Grafana. Also

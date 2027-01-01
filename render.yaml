@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cm-library
+    name: kitabsetu
     runtime: node
     plan: free
     region: singapore
@@ -17,7 +17,7 @@ services:
       - key: DB_PATH
         value: server/data/library.sqlite
       - key: EXPO_PUBLIC_API_BASE_URL
-        value: https://cm-library.onrender.com/v1
+        value: https://kitabsetu.onrender.com/v1
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
@@ -31,7 +31,7 @@ services:
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: SUPABASE_PASSWORD_RESET_REDIRECT_URL
-        value: https://cm-library.onrender.com/reset-password
+        value: https://kitabsetu.onrender.com/reset-password
       - key: JWT_SECRET
         generateValue: true
       - key: SUPERADMIN_USERNAME

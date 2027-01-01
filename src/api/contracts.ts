@@ -1,4 +1,4 @@
-/** Typed request and response contracts for the local CM Library API. */
+/** Typed request and response contracts for the local KitabSetu API. */
 export type SeatShift = 'full_day'|'first_half'|'second_half';
 export type StudentProfile = {
   id: string;

@@ -24,7 +24,7 @@ if (!(await portIsAvailable(webPort))) {
   console.log(`Website port ${requestedWebPort} is already in use; using ${webPort} instead.`);
 }
 
-const previewDir = process.env.LOCAL_PREVIEW_DIR || join(tmpdir(), 'cm-library-local-preview');
+const previewDir = process.env.LOCAL_PREVIEW_DIR || join(tmpdir(), 'kitabsetu-local-preview');
 mkdirSync(previewDir, { recursive: true });
 const emptyEnvPath = join(previewDir, 'empty.env');
 writeFileSync(emptyEnvPath, '', { flag: 'w' });
@@ -51,8 +51,8 @@ const previewEnv = {
 };
 
 const services = [
-  ['CM Library API', ['server/index.mjs']],
-  ['CM Library website', ['server/web-preview.mjs']],
+  ['KitabSetu API', ['server/index.mjs']],
+  ['KitabSetu website', ['server/web-preview.mjs']],
 ];
 const apiPort = Number(previewEnv.API_PORT || 4000);
 

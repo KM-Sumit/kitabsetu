@@ -1,4 +1,4 @@
-# CM Library · Expo app and API
+# KitabSetu · Expo app and API
 
 The mobile app is a native React Native + TypeScript application. It uses Expo,
 React Navigation, React Native Paper, Expo Camera, Lucide icons and SecureStore.
@@ -65,9 +65,9 @@ and a local SQLite database at `server/data/library.sqlite`. Keep `.env` and
 
 ## Supabase project setup (migration in progress)
 
-The Supabase project for CM Library is `gormwrvxstkgavupangf`. The repository
+The Supabase project for KitabSetu is `gormwrvxstkgavupangf`. The repository
 contains a first PostgreSQL schema migration at
-`supabase/migrations/20261115000100_cm_library_core.sql`, including tenant-scoped
+`supabase/migrations/20261115000100_kitabsetu_core.sql`, including tenant-scoped
 RLS policies, a private Storage bucket, and Super Admin-only backup metadata.
 
 To apply the schema, install the Supabase CLI, authenticate with `supabase login`,

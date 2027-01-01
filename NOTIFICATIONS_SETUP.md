@@ -1,4 +1,4 @@
-# CM Library alerts
+# KitabSetu alerts
 
 ## Alert rules
 

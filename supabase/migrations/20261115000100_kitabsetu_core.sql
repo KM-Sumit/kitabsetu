@@ -1,4 +1,4 @@
--- CM Library core schema for Supabase Auth, PostgreSQL, and Storage.
+-- KitabSetu core schema for Supabase Auth, PostgreSQL, and Storage.
 -- Apply to a new project only after reviewing the migration and making a backup.
 
 create extension if not exists pgcrypto with schema extensions;

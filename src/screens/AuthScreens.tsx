@@ -178,7 +178,7 @@ export function LoginScreen({ navigation }: LoginProps) {
           </Button>
         </View>
         <View style={styles.adminPrompt}>
-          {Platform.OS === 'web' ? <><Text variant="bodySmall" style={styles.mutedText}>Library admin? </Text>
+          {Platform.OS === 'web' ? <><Text variant="bodySmall" style={styles.mutedText}>Manage a library? </Text>
             <Button compact mode="text" textColor={colors.primary} onPress={() => navigation.navigate('LibraryApplication')}>Set up your library</Button></> : null}
         </View>
         <Button compact mode="text" textColor={colors.primary} onPress={()=>navigation.navigate('Legal')}>Privacy, terms and cookie policy</Button>
@@ -213,7 +213,7 @@ export function RegisterScreen({ navigation }: RegisterProps) {
       return;
     }
     setLoading(true);
-    try { await libraryApi.registerStudent({ name: name.trim(), mobile: mobile.trim(), pin, libraryId, privacyAccepted: true, ageConfirmed: true }); Alert.alert('Request sent successfully', 'Your student registration request is waiting for approval by the library admin.', [{ text: 'OK', onPress: backToLogin }]); }
+    try { await libraryApi.registerStudent({ name: name.trim(), mobile: mobile.trim(), pin, libraryId, privacyAccepted: true, ageConfirmed: true }); Alert.alert('Request sent successfully', 'Your student registration request is waiting for approval by the library team.', [{ text: 'OK', onPress: backToLogin }]); }
     catch (e) { setError(userFacingError(e, 'Registration failed.')); } finally { setLoading(false); }
   };
 
@@ -231,7 +231,7 @@ export function RegisterScreen({ navigation }: RegisterProps) {
           : !libraryQuery ? <Text variant="bodySmall" style={styles.approvalHint}>Type a library name to find and select it.</Text>
           : matchingLibraries.length ? (Platform.OS === 'web' ? matchingLibraries.map((item) => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: libraryId === item.id }} onPress={() => setLibraryId(item.id)} style={[styles.webLibraryOption, libraryId === item.id && styles.webLibraryOptionSelected]}><Text variant="titleSmall" style={styles.libraryName}>{item.name}</Text><Text style={styles.libraryDetail}>{item.place}</Text><Text variant="bodySmall" style={styles.approvalHint}>{item.seatCount ?? '—'} seats · {item.activeMembers ?? '—'} active members</Text></Pressable>) : matchingLibraries.map((item) => <Button key={item.id} mode={libraryId === item.id ? 'contained' : 'outlined'} onPress={() => setLibraryId(item.id)} style={styles.input}>{item.name} · {item.place}</Button>))
           : <Text variant="bodySmall" style={styles.approvalHint}>No approved library matches “{librarySearch.trim()}”.</Text>}
-        <Text variant="bodySmall" style={styles.approvalHint}>Only Super Admin-approved libraries can accept student registrations.</Text>
+        <Text variant="bodySmall" style={styles.approvalHint}>Only approved libraries can accept student registrations.</Text>
         <TextInput mode="outlined" label="Create PIN" value={pin} onChangeText={setPin} secureTextEntry keyboardType="number-pad" outlineColor={colors.border} activeOutlineColor={colors.accentBright} style={[styles.input,{backgroundColor:colors.background}]} />
         <Pressable accessibilityRole="checkbox" accessibilityState={{checked:privacyAccepted}} onPress={()=>setPrivacyAccepted(v=>!v)} style={styles.consentRow}><View style={[styles.checkbox,privacyAccepted&&styles.checkboxChecked]}/><Text style={styles.consentText}>I have read and agree to the privacy policy and terms.</Text></Pressable>
         <Pressable accessibilityRole="checkbox" accessibilityState={{checked:ageConfirmed}} onPress={()=>setAgeConfirmed(v=>!v)} style={styles.consentRow}><View style={[styles.checkbox,ageConfirmed&&styles.checkboxChecked]}/><Text style={styles.consentText}>I meet the applicable age requirement, or my parent/legal guardian has reviewed and authorized this account.</Text></Pressable>
@@ -270,7 +270,7 @@ export function ForgotPinScreen({ navigation }: ForgotProps) {
     try {
       await libraryApi.requestPasswordReset(normalizedEmail);
       setRetryAfter(60);
-      const confirmation = 'Request submitted. If this email is registered with Supabase and linked to your CM Library account, a reset link will arrive shortly. Check your inbox and spam folder. If nothing arrives, make sure this is the email linked to your account.';
+      const confirmation = 'Request submitted. If this email is registered with Supabase and linked to your KitabSetu account, a reset link will arrive shortly. Check your inbox and spam folder. If nothing arrives, make sure this is the email linked to your account.';
       if (Platform.OS === 'web') setSuccess(confirmation);
       else Alert.alert('Check your email', 'If this email is registered, Supabase will send you a password reset link.');
     } catch (e) {
@@ -336,7 +336,7 @@ export function ResetPasswordScreen({ navigation }: ResetPasswordProps) {
     <AuthLayout>
       <Surface elevation={0} style={styles.formCard}>
         {accessToken && !success ? <>
-          <Header title="Choose a new password" description="Set a new password for your CM Library account." />
+          <Header title="Choose a new password" description="Set a new password for your KitabSetu account." />
           <TextInput mode="outlined" label="New password (8+ characters)" value={password} onChangeText={(value) => { setPassword(value); setError(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false} outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
           <TextInput mode="outlined" label="Confirm new password" value={confirmPassword} onChangeText={(value) => { setConfirmPassword(value); setError(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false} outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
           {!!error && <ErrorNotice message={error}/>}
@@ -377,37 +377,37 @@ export function LibraryApplicationScreen({ navigation }: LibraryApplicationProps
   const submit = async () => {
     setError('');
     const mobile = adminMobile.replace(/\D/g, '').replace(/^0+/, '').replace(/^91(?=\d{10}$)/, '');
-    if (adminName.trim().length < 2) { setError('Enter the admin full name.'); return; }
-    if (!/^\d{10}$/.test(mobile)) { setError('Enter a valid 10-digit admin mobile number.'); return; }
-    if (adminUsername.trim().length < 3) { setError('Admin username must be at least 3 characters.'); return; }
+    if (adminName.trim().length < 2) { setError('Enter your full name.'); return; }
+    if (!/^\d{10}$/.test(mobile)) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (adminUsername.trim().length < 3) { setError('Username must be at least 3 characters.'); return; }
     if (adminPassword.length < 8) { setError('Password must be at least 8 characters.'); return; }
     if (libraryName.trim().length < 2) { setError('Enter the library name.'); return; }
     if (place.trim().length < 2) { setError('Enter the place or full address.'); return; }
     if (!/^\d+$/.test(seatCount) || Number(seatCount) < 1 || Number(seatCount) > 100000) { setError('Enter total seats as a whole number between 1 and 100000.'); return; }
     if (!privacyAccepted) { setError('Please tick the privacy policy and terms checkbox before paying.'); return; }
-    if (Platform.OS !== 'web') { setError('Library subscriptions are purchased on the website. This app is for library admins to sign in and check their subscription.'); return; }
+    if (Platform.OS !== 'web') { setError('Library subscriptions are purchased on the website. This app is for library teams to sign in and check their subscription.'); return; }
     setLoading(true);
     try {
       const details={adminName:adminName.trim(),adminMobile:mobile,adminUsername:adminUsername.trim(),adminPassword,libraryName:libraryName.trim(),place:place.trim(),seatCount:Number(seatCount),privacyAccepted:true as const,planId};
       const order=await libraryApi.createLibrarySubscriptionOrder(details);
       await loadRazorpayCheckout();
-      const payment=await openRazorpayCheckout({key:order.keyId,amount:order.amount,currency:order.currency,name:'CM Library',description:`${order.plan} monthly subscription`,order_id:order.orderId,prefill:{name:details.adminName,contact:details.adminMobile},notes:{libraryId:order.applicationId},theme:{color:'#76523F'}});
+      const payment=await openRazorpayCheckout({key:order.keyId,amount:order.amount,currency:order.currency,name:'KitabSetu',description:`${order.plan} monthly subscription`,order_id:order.orderId,prefill:{name:details.adminName,contact:details.adminMobile},notes:{libraryId:order.applicationId},theme:{color:'#76523F'}});
       const confirmed=await libraryApi.verifyLibrarySubscriptionPayment({applicationId:order.applicationId,...payment});
-      setPaymentSuccess(`${order.plan} plan payment confirmed. Your library admin login is active through ${confirmed.expiryDate}. Sign in with the username and password you created.`);
+      setPaymentSuccess(`${order.plan} plan payment confirmed. Your library account is active through ${confirmed.expiryDate}. Sign in with the username and password you created.`);
     }
     catch (e) { setError(userFacingError(e, 'Could not submit application.')); } finally { setLoading(false); }
   };
 
-  if (Platform.OS !== 'web') return <AuthLayout><Surface elevation={0} style={styles.formCard}><Header title="Library admin sign in" description="Use the website to register and manage subscription payments. This app only signs in and checks the subscription linked to your library."/><Text variant="bodyMedium" style={styles.approvalHint}>A subscription purchased on the website is shared with this app after you sign in with the same library admin account.</Text><Button mode="contained" onPress={()=>navigation.goBack()} style={styles.primaryButton}>Back to sign in</Button></Surface></AuthLayout>;
+  if (Platform.OS !== 'web') return <AuthLayout><Surface elevation={0} style={styles.formCard}><Header title="Library team sign in" description="Use the website to register and manage subscription payments. This app only signs in and checks the subscription linked to your library."/><Text variant="bodyMedium" style={styles.approvalHint}>A subscription purchased on the website is shared with this app after you sign in with the same library account.</Text><Button mode="contained" onPress={()=>navigation.goBack()} style={styles.primaryButton}>Back to sign in</Button></Surface></AuthLayout>;
 
   return (
     <AuthLayout>
       <Surface elevation={0} style={styles.formCard}>
         <Header title="Set up your library" description="Choose a subscription, pay securely with Razorpay, then sign in on the website or Android app." />
-        <Text variant="titleSmall" style={styles.sectionTitle}>Admin login</Text>
-        <TextInput mode="outlined" label="Admin full name" value={adminName} onChangeText={setAdminName} autoCapitalize="words" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
-        <TextInput mode="outlined" label="Admin mobile number" value={adminMobile} onChangeText={setAdminMobile} keyboardType="phone-pad" autoComplete="tel" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
-        <TextInput mode="outlined" label="Admin username" value={adminUsername} onChangeText={setAdminUsername} autoCapitalize="none" autoCorrect={false} outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
+        <Text variant="titleSmall" style={styles.sectionTitle}>Library access</Text>
+        <TextInput mode="outlined" label="Your full name" value={adminName} onChangeText={setAdminName} autoCapitalize="words" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
+        <TextInput mode="outlined" label="Your mobile number" value={adminMobile} onChangeText={setAdminMobile} keyboardType="phone-pad" autoComplete="tel" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
+        <TextInput mode="outlined" label="Choose a username" value={adminUsername} onChangeText={setAdminUsername} autoCapitalize="none" autoCorrect={false} outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
         <TextInput mode="outlined" label="Create password (8+ characters)" value={adminPassword} onChangeText={setAdminPassword} secureTextEntry autoCapitalize="none" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
         <Text variant="titleSmall" style={styles.sectionTitle}>Library details</Text>
         <TextInput mode="outlined" label="Library name" value={libraryName} onChangeText={setLibraryName} autoCapitalize="words" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input} />
@@ -420,7 +420,7 @@ export function LibraryApplicationScreen({ navigation }: LibraryApplicationProps
         {!!paymentSuccess&&<Text accessibilityRole="status" style={{color:palette.success,backgroundColor:palette.successBg,borderRadius:10,padding:12,marginVertical:8,lineHeight:20}}>{paymentSuccess}</Text>}
         {!!error && <ErrorNotice message={error}/>}
         {paymentSuccess?<Button mode="contained" onPress={()=>navigation.goBack()} style={styles.primaryButton}>Continue to sign in</Button>:<Button mode="contained" onPress={submit} loading={loading} disabled={loading} style={styles.primaryButton} contentStyle={styles.buttonContent}>Pay ₹{plans.find(plan=>plan.id===planId)?.amount.toLocaleString('en-IN')} with Razorpay</Button>}
-        <Text variant="bodySmall" style={styles.approvalHint}>Once Razorpay confirms payment, the library subscription is activated in the shared database. Sign in to the Android app with the same admin account to see its status and expiry date.</Text>
+        <Text variant="bodySmall" style={styles.approvalHint}>Once Razorpay confirms payment, the library subscription is activated in the shared database. Sign in to the Android app with the same library account to see its status and expiry date.</Text>
         <Button mode="text" textColor={palette.primary} onPress={() => navigation.goBack()} style={styles.backButton}>Back to login</Button>
       </Surface>
     </AuthLayout>
@@ -486,11 +486,11 @@ export function SuperAdminApprovalsScreen({ navigation, route }: SuperAdminAppro
   const navigateSection=(next:AdminSection)=>{setError('');setSection(next);};
   const exportReport=async()=>{
     const libraryRows=libraries.map(l=>`<tr><td>${escapeHtml(l.name)}</td><td>${escapeHtml(l.publicCode)}</td><td>${escapeHtml(l.status)}</td><td>${escapeHtml(l.place)}</td><td>${escapeHtml(l.adminName)} · ${escapeHtml(l.adminUsername)}</td><td>${l.seatCount}</td><td>${l.occupiedSeats}/${l.seatCount}</td><td>${l.activeMembers}</td><td>INR ${l.revenueThisMonth.toLocaleString('en-IN')}</td><td>${escapeHtml(l.subscription?.plan||'—')} · ${escapeHtml(l.subscription?.paymentStatus||'—')}</td></tr>`).join('');
-    const body=`<div class="summary"><div class="metric"><small>All libraries</small><b>${libraries.length}</b></div><div class="metric"><small>Approved</small><b>${activeLibraries}</b></div><div class="metric"><small>Pending requests</small><b>${applications.length}</b></div><div class="metric"><small>Member fees this month</small><b>INR ${feeRevenueThisMonth.toLocaleString('en-IN')}</b></div><div class="metric"><small>Paid subscriptions recorded</small><b>INR ${paidSubscriptionRevenue.toLocaleString('en-IN')}</b></div></div><h2>Library portfolio (${libraries.length})</h2>${libraries.length?`<table><thead><tr><th>Library</th><th>ID</th><th>Status</th><th>Location</th><th>Administrator</th><th>Seats</th><th>Occupied</th><th>Members</th><th>Fees this month</th><th>Subscription</th></tr></thead><tbody>${libraryRows}</tbody></table>`:'<p class="empty">No library records.</p>'}<h2>Pending requests</h2><p>${applications.length} library application(s) awaiting review.</p><h2>Subscription history (${subscriptions.length})</h2>${subscriptions.length?`<table><thead><tr><th>Library</th><th>Plan</th><th>Amount</th><th>Status</th><th>Term</th></tr></thead><tbody>${subscriptions.map(s=>`<tr><td>${escapeHtml(s.libraryName)}</td><td>${escapeHtml(s.plan)}</td><td>INR ${s.amount.toLocaleString('en-IN')}</td><td>${escapeHtml(s.paymentStatus)}</td><td>${escapeHtml(s.startsOn)} to ${escapeHtml(s.endsOn)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No subscription history.</p>'}`;
-    try{await exportHtmlAsPdf(printableDocument('Super Admin platform report',`Libraries, subscriptions and revenue · ${new Date().toISOString().slice(0,10)}`,body),`cm-library-super-admin-${new Date().toISOString().slice(0,10)}.pdf`);}
+    const body=`<div class="summary"><div class="metric"><small>All libraries</small><b>${libraries.length}</b></div><div class="metric"><small>Approved</small><b>${activeLibraries}</b></div><div class="metric"><small>Pending requests</small><b>${applications.length}</b></div><div class="metric"><small>Member fees this month</small><b>INR ${feeRevenueThisMonth.toLocaleString('en-IN')}</b></div><div class="metric"><small>Paid subscriptions recorded</small><b>INR ${paidSubscriptionRevenue.toLocaleString('en-IN')}</b></div></div><h2>Library portfolio (${libraries.length})</h2>${libraries.length?`<table><thead><tr><th>Library</th><th>ID</th><th>Status</th><th>Location</th><th>Library contact</th><th>Seats</th><th>Occupied</th><th>Members</th><th>Fees this month</th><th>Subscription</th></tr></thead><tbody>${libraryRows}</tbody></table>`:'<p class="empty">No library records.</p>'}<h2>Pending requests</h2><p>${applications.length} library application(s) awaiting review.</p><h2>Subscription history (${subscriptions.length})</h2>${subscriptions.length?`<table><thead><tr><th>Library</th><th>Plan</th><th>Amount</th><th>Status</th><th>Term</th></tr></thead><tbody>${subscriptions.map(s=>`<tr><td>${escapeHtml(s.libraryName)}</td><td>${escapeHtml(s.plan)}</td><td>INR ${s.amount.toLocaleString('en-IN')}</td><td>${escapeHtml(s.paymentStatus)}</td><td>${escapeHtml(s.startsOn)} to ${escapeHtml(s.endsOn)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No subscription history.</p>'}`;
+    try{await exportHtmlAsPdf(printableDocument('KitabSetu platform report',`Libraries, subscriptions and revenue · ${new Date().toISOString().slice(0,10)}`,body),`kitabsetu-platform-report-${new Date().toISOString().slice(0,10)}.pdf`);}
     catch(e){setError(userFacingError(e, 'Could not export PDF report.'));}
   };
-  const profileButton=(<Pressable accessibilityRole="button" accessibilityLabel="Open Super Admin profile" onPress={()=>navigateSection('profile')} style={styles.profileIcon}><UserRound size={20} color={palette.primary}/></Pressable>);
+  const profileButton=(<Pressable accessibilityRole="button" accessibilityLabel="Open platform team profile" onPress={()=>navigateSection('profile')} style={styles.profileIcon}><UserRound size={20} color={palette.primary}/></Pressable>);
   const navItems:[AdminSection,string,typeof Home][]=[['home','Home',Home],['libraries','Libraries',Building2],['requests','Requests',ClipboardList],['reports','Reports',BarChart3],['profile','Profile',UserRound]];
   return (
     <SafeAreaView style={styles.adminSafe} edges={['top']}>
@@ -518,7 +518,7 @@ export function SuperAdminApprovalsScreen({ navigation, route }: SuperAdminAppro
             <View style={styles.sectionHeader}><View><Text variant="titleLarge" style={styles.overviewValue}>Library profiles</Text><Text variant="bodySmall" style={styles.overviewLabel}>{libraries.length} libraries across the platform</Text></View><Button compact onPress={reload} disabled={loading}>Refresh</Button></View>
             {libraries.map((library)=><Pressable key={library.id} accessibilityRole="button" accessibilityLabel={`Open ${library.name} details and students`} onPress={()=>openLibrary(library)}><Surface elevation={0} style={styles.libraryProfile}>
               <View style={styles.libraryTopRow}><View style={{flex:1,gap:3}}><Text variant="titleMedium" style={styles.libraryName}>{library.name}</Text><Text variant="bodySmall" style={styles.overviewLabel}>{library.publicCode} · {library.place}</Text></View><Text style={[styles.libraryStatus,library.status==='approved'?styles.approvedStatus:library.status==='pending'?styles.pendingStatus:styles.rejectedStatus]}>{library.status.toUpperCase()}</Text></View>
-              <View style={styles.libraryDivider}/><Text variant="bodyMedium" style={styles.libraryDetail}>Administrator: {library.adminName}</Text><Text variant="bodyMedium" style={styles.libraryDetail}>Login: {library.adminUsername} · {library.adminMobile}</Text>
+              <View style={styles.libraryDivider}/><Text variant="bodyMedium" style={styles.libraryDetail}>Library contact: {library.adminName}</Text><Text variant="bodyMedium" style={styles.libraryDetail}>Username: {library.adminUsername} · {library.adminMobile}</Text>
               <View style={styles.libraryStats}><Text variant="bodySmall" style={styles.overviewLabel}>{library.activeMembers} members</Text><Text variant="bodySmall" style={styles.overviewLabel}>{library.occupiedSeats}/{library.seatCount} seats</Text><Text variant="bodySmall" style={styles.overviewLabel}>Fees ₹{library.revenueThisMonth.toLocaleString('en-IN')}</Text></View>
               <View style={styles.libraryTapRow}><Text variant="bodySmall" style={styles.librarySubscription}>{library.subscription?`${library.subscription.plan} · ₹${library.subscription.amount.toLocaleString('en-IN')} · ${library.subscription.paymentStatus} · until ${library.subscription.endsOn}`:'No subscription record yet'}</Text><ChevronRight size={18} color={palette.primary}/></View>
               {library.pendingStudents>0&&<Text variant="bodySmall" style={styles.overviewLabel}>{library.pendingStudents} student request{library.pendingStudents===1?'':'s'} awaiting review</Text>}
@@ -531,7 +531,7 @@ export function SuperAdminApprovalsScreen({ navigation, route }: SuperAdminAppro
             <TextInput mode="outlined" label="Subscription amount (₹)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input}/>
             <TextInput mode="outlined" label="Subscription term (months)" value={months} onChangeText={setMonths} keyboardType="number-pad" outlineColor={palette.border} activeOutlineColor={palette.primary} style={styles.input}/>
             <View style={styles.paymentChoice}><Button mode={paymentStatus==='pending'?'contained':'outlined'} onPress={()=>setPaymentStatus('pending')}>Payment pending</Button><Button mode={paymentStatus==='paid'?'contained':'outlined'} onPress={()=>setPaymentStatus('paid')}>Paid</Button></View>
-            {applications.length?applications.map((item)=><Surface key={item.id} elevation={0} style={styles.apiNotice}><View style={{flex:1,gap:6}}><Text variant="titleMedium" style={styles.libraryName}>{item.libraryName}</Text><Text variant="bodyMedium">{item.place} · {item.seatCount} seats</Text><Text variant="bodyMedium">Administrator: {item.adminName} · {item.adminMobile}</Text><Text variant="bodyMedium">Admin login: {item.adminUsername}</Text><View style={styles.requestButtons}><Button mode="contained" buttonColor={palette.primary} textColor="#FFFFFF" onPress={()=>review(item,'approve')}>Approve + subscription</Button><Button mode="outlined" textColor={palette.danger} onPress={()=>review(item,'reject')}>Reject</Button></View></View></Surface>):<Surface elevation={0} style={styles.emptyState}><Text variant="titleSmall" style={styles.overviewValue}>No pending requests</Text><Text variant="bodySmall" style={styles.overviewLabel}>New library applications will appear here.</Text></Surface>}
+            {applications.length?applications.map((item)=><Surface key={item.id} elevation={0} style={styles.apiNotice}><View style={{flex:1,gap:6}}><Text variant="titleMedium" style={styles.libraryName}>{item.libraryName}</Text><Text variant="bodyMedium">{item.place} · {item.seatCount} seats</Text><Text variant="bodyMedium">Library contact: {item.adminName} · {item.adminMobile}</Text><Text variant="bodyMedium">Username: {item.adminUsername}</Text><View style={styles.requestButtons}><Button mode="contained" buttonColor={palette.primary} textColor="#FFFFFF" onPress={()=>review(item,'approve')}>Approve + subscription</Button><Button mode="outlined" textColor={palette.danger} onPress={()=>review(item,'reject')}>Reject</Button></View></View></Surface>):<Surface elevation={0} style={styles.emptyState}><Text variant="titleSmall" style={styles.overviewValue}>No pending requests</Text><Text variant="bodySmall" style={styles.overviewLabel}>New library applications will appear here.</Text></Surface>}
           </>}
           {section==='reports'&&<>
             <Text variant="titleLarge" style={styles.overviewValue}>Platform reports</Text><Text variant="bodySmall" style={styles.overviewLabel}>Live totals from library and subscription records.</Text>
@@ -541,8 +541,8 @@ export function SuperAdminApprovalsScreen({ navigation, route }: SuperAdminAppro
             {subscriptions.map((s)=><Surface key={s.id} elevation={0} style={styles.apiNotice}><View style={{flex:1,gap:3}}><Text variant="titleSmall">{s.libraryName} · {s.plan}</Text><Text>₹{s.amount.toLocaleString('en-IN')} · {s.paymentStatus} · {s.startsOn} to {s.endsOn}</Text><Text>{s.place}</Text></View></Surface>)}
           </>}
           {section==='profile'&&<>
-            <View style={styles.profileHero}><View style={styles.profileAvatar}><UserRound color="#FFFFFF" size={28}/></View><Text variant="titleLarge" style={styles.overviewValue}>{route.params.name}</Text><Text variant="bodyMedium" style={styles.overviewLabel}>Super Admin · CM Library</Text></View>
-            <Surface elevation={0} style={styles.profileInfo}><Text variant="bodySmall" style={styles.overviewLabel}>ACCESS</Text><Text variant="titleSmall" style={styles.overviewValue}>Platform administrator</Text><Text variant="bodyMedium" style={styles.libraryDetail}>Manage library approvals, subscriptions, profiles and platform reports.</Text></Surface>
+            <View style={styles.profileHero}><View style={styles.profileAvatar}><UserRound color="#FFFFFF" size={28}/></View><Text variant="titleLarge" style={styles.overviewValue}>{route.params.name}</Text><Text variant="bodyMedium" style={styles.overviewLabel}>KitabSetu platform team</Text></View>
+            <Surface elevation={0} style={styles.profileInfo}><Text variant="bodySmall" style={styles.overviewLabel}>ACCESS</Text><Text variant="titleSmall" style={styles.overviewValue}>Platform team</Text><Text variant="bodyMedium" style={styles.libraryDetail}>Manage library approvals, subscriptions, profiles and platform reports.</Text></Surface>
             <Text variant="titleMedium" style={styles.sectionTitle}>Change password</Text>
             <TextInput mode="outlined" label="Current password" value={passwordCurrent} onChangeText={setPasswordCurrent} secureTextEntry style={styles.input}/>
             <TextInput mode="outlined" label="New password (8+ characters)" value={passwordNext} onChangeText={setPasswordNext} secureTextEntry style={styles.input}/>
@@ -562,7 +562,7 @@ export function SuperAdminApprovalsScreen({ navigation, route }: SuperAdminAppro
           <Dialog.ScrollArea style={styles.libraryDialogScroll}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.libraryDialogContent}>
             {selectedLibrary&&<>
               <Text variant="bodyMedium" style={styles.overviewLabel}>{selectedLibrary.publicCode} · {selectedLibrary.place}</Text>
-              <Text variant="bodyMedium" style={styles.libraryDetail}>Admin: {selectedLibrary.adminName} · {selectedLibrary.adminUsername} · {selectedLibrary.adminMobile}</Text>
+              <Text variant="bodyMedium" style={styles.libraryDetail}>Contact: {selectedLibrary.adminName} · {selectedLibrary.adminUsername} · {selectedLibrary.adminMobile}</Text>
               <Text variant="titleSmall" style={styles.sectionTitle}>Seat capacity</Text>
               <View style={styles.editRow}><TextInput mode="outlined" label="Total seats" value={seatCountDraft} onChangeText={value=>{setSeatCountDraft(value);setSeatSaveSuccess('');}} keyboardType="number-pad" style={[styles.input,styles.editInput]}/><Button mode="contained" buttonColor={palette.primary} textColor="#FFFFFF" loading={librarySaving} disabled={librarySaving} onPress={()=>void saveSeatCapacity()}>Save seats</Button></View>
               {!!seatSaveSuccess&&<HelperText type="info" visible>{seatSaveSuccess}</HelperText>}
@@ -581,8 +581,8 @@ export function SuperAdminApprovalsScreen({ navigation, route }: SuperAdminAppro
           </ScrollView></Dialog.ScrollArea>
           <Dialog.Actions><Button disabled={librarySaving} onPress={()=>setSelectedLibrary(null)}>Close</Button></Dialog.Actions>
         </Dialog>
-        <Dialog visible={logoutOpen} onDismiss={()=>{if(!logoutBusy)setLogoutOpen(false);}}><Dialog.Title>Log out?</Dialog.Title><Dialog.Content><Text>You will need to sign in again to manage CM Library.</Text></Dialog.Content><Dialog.Actions><Button disabled={logoutBusy} onPress={()=>setLogoutOpen(false)}>Cancel</Button><Button buttonColor={palette.primary} textColor="#FFFFFF" loading={logoutBusy} disabled={logoutBusy} onPress={()=>void logout()}>Log out</Button></Dialog.Actions></Dialog>
-        <Dialog visible={!!rejectItem} onDismiss={()=>{if(!rejectBusy)setRejectItem(null);}}><Dialog.Title>Reject library request?</Dialog.Title><Dialog.Content><Text>{rejectItem?`Reject ${rejectItem.libraryName}? This admin will not be able to sign in.`:''}</Text></Dialog.Content><Dialog.Actions><Button disabled={rejectBusy} onPress={()=>setRejectItem(null)}>Cancel</Button><Button textColor={palette.danger} loading={rejectBusy} disabled={rejectBusy} onPress={()=>void confirmReject()}>Reject request</Button></Dialog.Actions></Dialog>
+        <Dialog visible={logoutOpen} onDismiss={()=>{if(!logoutBusy)setLogoutOpen(false);}}><Dialog.Title>Log out?</Dialog.Title><Dialog.Content><Text>You will need to sign in again to manage KitabSetu.</Text></Dialog.Content><Dialog.Actions><Button disabled={logoutBusy} onPress={()=>setLogoutOpen(false)}>Cancel</Button><Button buttonColor={palette.primary} textColor="#FFFFFF" loading={logoutBusy} disabled={logoutBusy} onPress={()=>void logout()}>Log out</Button></Dialog.Actions></Dialog>
+        <Dialog visible={!!rejectItem} onDismiss={()=>{if(!rejectBusy)setRejectItem(null);}}><Dialog.Title>Reject library request?</Dialog.Title><Dialog.Content><Text>{rejectItem?`Reject ${rejectItem.libraryName}? This library will not be able to sign in.`:''}</Text></Dialog.Content><Dialog.Actions><Button disabled={rejectBusy} onPress={()=>setRejectItem(null)}>Cancel</Button><Button textColor={palette.danger} loading={rejectBusy} disabled={rejectBusy} onPress={()=>void confirmReject()}>Reject request</Button></Dialog.Actions></Dialog>
       </Portal>
     </KeyboardAvoidingView>
     </SafeAreaView>

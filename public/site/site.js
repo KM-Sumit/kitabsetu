@@ -13,7 +13,7 @@
     const name = String(data.get('name') || '').trim();
     const email = String(data.get('email') || '').trim();
     const message = String(data.get('message') || '').trim();
-    const subject = encodeURIComponent(`CM Library website message from ${name}`);
+    const subject = encodeURIComponent(`KitabSetu website message from ${name}`);
     const body = encodeURIComponent(`${message}\n\nFrom: ${name}\nEmail: ${email}`);
     window.location.href = `mailto:abhishekmewada9119@gmail.com?subject=${subject}&body=${body}`;
   });
@@ -34,7 +34,7 @@
       const cards = libraries.length ? libraries.map(library => `<article class="lib-card"><h3>${esc(library.name)}</h3><p class="lib-place">${esc(library.place)}</p><div class="lib-metrics"><div class="metric"><strong>${Number(library.seatCount) || 0}</strong><span>Total seats</span></div><div class="metric"><strong>${Number(library.activeMembers) || 0}</strong><span>Active members</span></div></div><a class="button ghost button-gap" href="/signup">Join this library</a></article>`).join('') : '<div class="empty">No approved libraries are listed yet. Please check again later.</div>';
       libraryHosts.forEach(host => { host.innerHTML = cards; });
     }).catch(() => {
-      if (statsHost) statsHost.innerHTML = '<div class="stat"><strong>Live</strong><span>Library details load from CM Library</span></div>';
+      if (statsHost) statsHost.innerHTML = '<div class="stat"><strong>Live</strong><span>Library details load from KitabSetu</span></div>';
       libraryHosts.forEach(host => { host.innerHTML = '<div class="empty">Library details are temporarily unavailable. Please try again shortly.</div>'; });
     });
   }

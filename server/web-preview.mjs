@@ -10,7 +10,7 @@ const host = process.env.HOST || '127.0.0.1';
 const app = express();
 app.disable('x-powered-by');
 app.use(compression());
-app.get('/healthz', (_req, res) => res.json({ ok: true, service: 'cm-library-web' }));
+app.get('/healthz', (_req, res) => res.json({ ok: true, service: 'kitabsetu-web' }));
 app.use(express.static(buildPath, {
   index: false,
   setHeaders(res, filePath) {
@@ -29,8 +29,8 @@ app.get('/login', (_req, res) => res.sendFile(resolve(buildPath, 'index.html')))
 app.get('/signup', (_req, res) => res.sendFile(resolve(buildPath, 'index.html')));
 app.get('/reset-password', (_req, res) => res.sendFile(resolve(buildPath, 'index.html')));
 app.get('/{*splat}', (_req, res) => res.sendFile(resolve(buildPath, 'index.html')));
-const server = app.listen(port, host, () => console.log(`CM Library app: http://${host}:${port}`));
+const server = app.listen(port, host, () => console.log(`KitabSetu app: http://${host}:${port}`));
 server.on('error', (error) => {
-  console.error(`CM Library web preview could not listen on port ${port}: ${error.message}`);
+  console.error(`KitabSetu web preview could not listen on port ${port}: ${error.message}`);
   process.exitCode = 1;
 });

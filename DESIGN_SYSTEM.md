@@ -1,8 +1,8 @@
-# CM Library mobile design guide
+# KitabSetu mobile design guide
 
 ## Visual language
 
-Warm, quiet and practical. Use the existing CM Library identity: chocolate brown controls, restrained rose accents, a soft ivory canvas and white content cards. Icons use Lucide React Native. Avoid decorative gradients and use color to communicate a real status only.
+Warm, quiet and practical. Use the existing KitabSetu identity: chocolate brown controls, restrained rose accents, a soft ivory canvas and white content cards. Icons use Lucide React Native. Avoid decorative gradients and use color to communicate a real status only.
 
 ## Tokens
 

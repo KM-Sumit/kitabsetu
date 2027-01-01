@@ -112,8 +112,8 @@ function AppNavigator() {
     </NavigationContainer>
     {!authReady || splashVisible ? <Animated.View pointerEvents="none" style={[styles.splash, { backgroundColor: colors.background, opacity: splashOpacity }]}>
       <View style={styles.splashCard}>
-        <Image source={require('./assets/cm-library-icon.png')} style={styles.splashLogo} resizeMode="contain" />
-        <Text style={[styles.splashTitle, { color: colors.primary }]}>CM Library</Text>
+        <Image source={require('./assets/kitabsetu-icon.png')} style={styles.splashLogo} resizeMode="contain" />
+        <Text style={[styles.splashTitle, { color: colors.primary }]}>KitabSetu</Text>
         <Text style={[styles.splashSubtitle, { color: colors.muted }]}>Library Management System</Text>
       </View>
     </Animated.View> : null}
@@ -130,9 +130,9 @@ const styles = StyleSheet.create({
 
 export default function App() {
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined' || document.getElementById('cm-library-liquid-glass')) return;
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || document.getElementById('kitabsetu-liquid-glass')) return;
     const style = document.createElement('style');
-    style.id = 'cm-library-liquid-glass';
+    style.id = 'kitabsetu-liquid-glass';
     style.textContent = liquidGlassCss;
     document.head.appendChild(style);
     return () => style.remove();

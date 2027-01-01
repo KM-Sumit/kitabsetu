@@ -1,36 +1,36 @@
 {
   "expo": {
-    "name": "CM Library",
-    "slug": "cm-library-native",
+    "name": "KitabSetu",
+    "slug": "kitabsetu-native",
     "version": "1.0.0",
-    "scheme": "cmlibrary",
+    "scheme": "kitabsetu",
     "orientation": "portrait",
-    "icon": "./assets/cm-library-icon.png",
+    "icon": "./assets/kitabsetu-icon.png",
     "userInterfaceStyle": "automatic",
     "plugins": [
       "expo-secure-store",
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow CM Library to scan attendance QR codes.",
+          "cameraPermission": "Allow KitabSetu to scan attendance QR codes.",
           "microphonePermission": false
         }
       ]
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.cmlibrary.mobile"
+      "bundleIdentifier": "com.kitabsetu.app"
     },
     "android": {
-      "package": "com.cmlibrary.mobile",
+      "package": "com.kitabsetu.app",
       "permissions": ["CAMERA"],
       "adaptiveIcon": {
         "backgroundColor": "#5A321F",
-        "foregroundImage": "./assets/cm-library-foreground.png"
+        "foregroundImage": "./assets/kitabsetu-foreground.png"
       }
     },
     "web": {
-      "favicon": "./assets/cm-library-icon.png"
+      "favicon": "./assets/kitabsetu-icon.png"
     }
   }
 }

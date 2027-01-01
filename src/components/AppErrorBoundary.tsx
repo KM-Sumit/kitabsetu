@@ -12,7 +12,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     // Keep diagnostics in the developer console; never render stack/source text.
-    console.error('CM Library screen failed to render.', error, info.componentStack);
+    console.error('KitabSetu screen failed to render.', error, info.componentStack);
   }
 
   private retry = () => this.setState({ failed: false });
@@ -23,7 +23,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
       <View style={styles.screen} accessibilityLabel="Oops. Something went wrong. Please try again.">
         <View style={styles.card}>
           <View style={styles.illustration}><Cat size={112} color="#C88035" strokeWidth={1.7}/><View style={styles.sparkle}><Text style={styles.sparkleText}>✦</Text></View></View>
-          <Text style={styles.eyebrow}>CM LIBRARY</Text>
+          <Text style={styles.eyebrow}>KITABSETU</Text>
           <Text style={styles.heading}>Oops!</Text>
           <Text style={styles.title}>Something went wrong.</Text>
           <Text style={styles.body}>We couldn’t finish loading this screen. Please try again.</Text>

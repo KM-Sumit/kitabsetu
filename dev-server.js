@@ -8,7 +8,7 @@ const PORT = Number(process.env.LIBRARY_APP_PORT || 8001);
 const FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
-  ['/cm-library-logo.png', ['cm-library-logo.png', 'image/png']],
+  ['/kitabsetu-logo.png', ['kitabsetu-logo.png', 'image/png']],
 ]);
 
 const server = http.createServer((request, response) => {

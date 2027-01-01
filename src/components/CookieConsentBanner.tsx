@@ -3,7 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { palette } from '../theme';
 
-const consentKey = 'cm-library.cookie-notice.v1';
+const consentKey = 'kitabsetu.cookie-notice.v1';
 
 /** The app uses essential sign-in storage only; no advertising/analytics cookies are configured. */
 export function CookieConsentBanner() {
@@ -21,7 +21,7 @@ export function CookieConsentBanner() {
   return <View accessibilityRole="summary" style={styles.wrap}>
     <View style={styles.card}>
       <Text variant="titleMedium" style={styles.title}>Essential storage only</Text>
-      <Text style={styles.body}>CM Library uses essential browser storage for sign-in and app preferences. No advertising or analytics cookies are configured.</Text>
+      <Text style={styles.body}>KitabSetu uses essential browser storage for sign-in and app preferences. No advertising or analytics cookies are configured.</Text>
       <Pressable accessibilityRole="link" onPress={() => { if (typeof window !== 'undefined') void Linking.openURL(`${window.location.origin}/privacy/`); }}><Text style={styles.link}>Read the Privacy Policy</Text></Pressable>
       <Pressable accessibilityRole="button" onPress={acknowledge} style={styles.button}><Text style={styles.buttonText}>Continue</Text></Pressable>
     </View>
