@@ -1,12 +1,27 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { env } from '$env/dynamic/private';
 
 function encryptionKey() {
-  const encodedKey = env.CREDENTIAL_ENCRYPTION_KEY_BASE64 || env.AADHAAR_ENCRYPTION_KEY_BASE64;
-  if (!encodedKey) throw new Error('CREDENTIAL_ENCRYPTION_KEY_BASE64 or AADHAAR_ENCRYPTION_KEY_BASE64 is required to store temporary passwords.');
-  const key = Buffer.from(encodedKey, 'base64');
-  if (key.length !== 32) throw new Error('The temporary-password encryption key must decode to 32 bytes.');
-  return key;
+  const encodedKey = env.CREDENTIAL_ENCRYPTION_KEY_BASE64?.trim() || env.AADHAAR_ENCRYPTION_KEY_BASE64?.trim();
+  if (encodedKey) {
+    const key = Buffer.from(encodedKey, 'base64');
+    if (key.length !== 32) throw new Error('The temporary-password encryption key must decode to 32 bytes.');
+    return key;
+  }
+
+  // Render already requires this stable secret. Domain-separate a dedicated key
+  // so temporary credentials work when an optional encryption env var is absent.
+  const sessionSecret = env.SESSION_JWT_SECRET?.trim();
+  if (!sessionSecret || sessionSecret.length < 32) {
+    throw new Error('Set a 32-byte credential/Aadhaar encryption key or a 32-character SESSION_JWT_SECRET.');
+  }
+  return Buffer.from(hkdfSync(
+    'sha256',
+    Buffer.from(sessionSecret, 'utf8'),
+    Buffer.from('kitabsetu-temporary-passwords-v1', 'utf8'),
+    Buffer.from('aes-256-gcm-key', 'utf8'),
+    32,
+  ));
 }
 
 export function encryptTemporaryPassword(password: string) {

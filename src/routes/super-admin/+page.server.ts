@@ -403,8 +403,8 @@ export const actions: Actions = {
     } catch (error) {
       console.error('Library contact password preparation failed:', error);
       const message = error instanceof Error ? error.message : '';
-      if (message.includes('CREDENTIAL_ENCRYPTION_KEY_BASE64') || message.includes('temporary-password encryption key')) {
-        return actionFail('libraries', 503, 'Password encryption is not configured. Set a valid 32-byte CREDENTIAL_ENCRYPTION_KEY_BASE64 or AADHAAR_ENCRYPTION_KEY_BASE64 in the app environment, then retry.');
+      if (message.includes('CREDENTIAL_ENCRYPTION_KEY_BASE64') || message.includes('temporary-password encryption key') || message.includes('SESSION_JWT_SECRET')) {
+        return actionFail('libraries', 503, 'Password encryption needs a valid 32-byte CREDENTIAL_ENCRYPTION_KEY_BASE64 or AADHAAR_ENCRYPTION_KEY_BASE64, or a 32-character SESSION_JWT_SECRET in the app environment.');
       }
       return actionFail('libraries', 503, 'The library could not be created right now. Please try again.');
     }
