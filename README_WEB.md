@@ -32,8 +32,10 @@ web-feature migration is complete.
 
 Install Bun 1.x, Node 22, and PostgreSQL. Copy `.env.example` to `.env` and
 set `DATABASE_URL`, a random `SESSION_JWT_SECRET` (at least 32 characters),
-`AADHAAR_ENCRYPTION_KEY_BASE64` (base64 of exactly 32 random bytes), and the
-integrations you want to run. Apply the base SQL migration to a fresh
+`AADHAAR_ENCRYPTION_KEY_BASE64` (recommended; base64 of exactly 32 random bytes),
+and the integrations you want to run. If no explicit Aadhaar key is configured,
+the server derives a separate purpose-specific key from `SESSION_JWT_SECRET`;
+keep that secret stable so encrypted Aadhaar records remain readable. Apply the base SQL migration to a fresh
 PostgreSQL database before starting the app. Then apply the tracked SQL updates
 with Supabase CLI (for a linked Supabase database) or `bun run db:migrate` for
 the Drizzle-managed schema changes:
