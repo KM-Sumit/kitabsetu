@@ -272,7 +272,7 @@ button { font-family: inherit; }
 .ks-stepper {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0;
   padding: 10px 2px 2px;
 }

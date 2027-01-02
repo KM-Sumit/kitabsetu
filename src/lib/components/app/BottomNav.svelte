@@ -1,11 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { FolderOpen, Home, ScanLine, UserRound, Wallet } from 'lucide-svelte';
+  import { Home, ScanLine, UserRound } from 'lucide-svelte';
   const items = [
     { href: '/app/home', label: 'Home', icon: Home },
-    { href: '/app/documents', label: 'Documents', icon: FolderOpen },
     { href: '/app/attendance', label: 'Scan', icon: ScanLine, scan: true },
-    { href: '/app/fee', label: 'Fee', icon: Wallet },
     { href: '/app/profile', label: 'Profile', icon: UserRound },
   ];
   const current = $derived(page.url.pathname);
