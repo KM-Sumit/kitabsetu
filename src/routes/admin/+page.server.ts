@@ -27,8 +27,10 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (locals.user.role !== 'library_admin') redirect(303, roleHomePath(locals.user.role));
   try {
     const library = await libraryFor(locals.user.sub);
-    if (!library) return { user: locals.user, library: null, floors: [], floorColumns: [], floorColumnsAvailable: false, members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: true };
-    const [floors, floorColumnsResult, members, slideRequestResult, documents, studentDocs] = await Promise.all([
+    if (!library) return { user: locals.user, library: null, floors: [], floorColumns: [], floorColumnsAvailable: false, members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, monthlyRevenue: 0, todayRevenue: 0, pendingRevenue: 0, pendingStudents: 0, feeBreakdown: [], serviceAvailable: true };
+    const month = feeMonthInIndia();
+    const today = dateInIndia();
+    const [floors, floorColumnsResult, members, slideRequestResult, documents, studentDocs, monthlyPayments] = await Promise.all([
       db.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id)).orderBy(asc(libraryFloors.floorNumber)),
       db.select().from(libraryFloorColumns).where(eq(libraryFloorColumns.libraryId, library.id)).orderBy(asc(libraryFloorColumns.columnNumber))
         .then((rows) => ({ rows, available: true as const }))
@@ -49,11 +51,24 @@ export const load: PageServerLoad = async ({ locals }) => {
         sizeBytes: studentDocuments.sizeBytes, createdAt: studentDocuments.createdAt,
       }).from(studentDocuments).innerJoin(students, eq(students.id, studentDocuments.studentId))
         .where(eq(students.libraryId, library.id)).orderBy(desc(studentDocuments.createdAt)),
+      db.select({ studentId: feePayments.studentId, amount: feePayments.amount, paidOn: feePayments.paidOn })
+        .from(feePayments).where(and(eq(feePayments.libraryId, library.id), eq(feePayments.feeMonth, month))),
     ]);
-    return { user: locals.user, library, floors, floorColumns: floorColumnsResult.rows, floorColumnsAvailable: floorColumnsResult.available, members, documents, studentDocs, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available, serviceAvailable: true };
+    const monthlyRevenue = monthlyPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const todayRevenue = monthlyPayments.filter((payment) => payment.paidOn === today).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const paidByStudent = new Map<string, number>();
+    for (const payment of monthlyPayments) paidByStudent.set(payment.studentId, (paidByStudent.get(payment.studentId) ?? 0) + Number(payment.amount || 0));
+    const feeBreakdown = members.filter((member) => member.status === 'approved').map((member) => {
+      const monthlyFee = Number(member.fee || 0);
+      const paid = paidByStudent.get(member.id) ?? 0;
+      return { id: member.id, name: member.name, mobile: member.mobile, floorNumber: member.floorNumber, seatNumber: member.seatNumber, monthlyFee, paid, due: Math.max(0, monthlyFee - paid) };
+    });
+    const pendingStudents = feeBreakdown.filter((student) => student.due > 0).length;
+    const pendingRevenue = feeBreakdown.reduce((sum, student) => sum + student.due, 0);
+    return { user: locals.user, library, floors, floorColumns: floorColumnsResult.rows, floorColumnsAvailable: floorColumnsResult.available, members, documents, studentDocs, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available, monthlyRevenue, todayRevenue, pendingRevenue, pendingStudents, feeBreakdown, serviceAvailable: true };
   } catch (error) {
     console.error('Library workspace load failed:', error);
-    return { user: locals.user, library: null, floors: [], floorColumns: [], floorColumnsAvailable: false, members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: false };
+    return { user: locals.user, library: null, floors: [], floorColumns: [], floorColumnsAvailable: false, members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, monthlyRevenue: 0, todayRevenue: 0, pendingRevenue: 0, pendingStudents: 0, feeBreakdown: [], serviceAvailable: false };
   }
 };
 
@@ -286,6 +301,25 @@ export const actions: Actions = {
       }
       console.error('Seat assignment failed:', cause);
       return fail(503, { error: 'The seat could not be assigned right now. Please try again.' });
+    }
+  },
+
+  unassignSeat: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    const library = await libraryFor(locals.user.sub).catch(() => null);
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const parsed = z.object({ studentId: z.string().uuid() }).safeParse({ studentId: form.get('studentId') });
+    if (!parsed.success) return fail(400, { error: 'Choose a valid student.' });
+    try {
+      const [student] = await db.select({ id: students.id }).from(students)
+        .where(and(eq(students.id, parsed.data.studentId), eq(students.libraryId, library.id))).limit(1);
+      if (!student) return fail(404, { error: 'Student was not found in this library.' });
+      await db.update(students).set({ seatNumber: null }).where(and(eq(students.id, student.id), eq(students.libraryId, library.id)));
+      return { success: 'Seat assignment removed. Student account and attendance were kept.' };
+    } catch (cause) {
+      console.error('Seat unassignment failed:', cause);
+      return fail(503, { error: 'Seat assignment could not be removed right now.' });
     }
   },
 
