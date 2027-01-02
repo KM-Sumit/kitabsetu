@@ -101,7 +101,7 @@
 </script>
 
 <svelte:head><title>Library dashboard · KitabSetu</title></svelte:head>
-<main class="mx-auto max-w-7xl px-5 py-12 md:px-8">
+<main id="admin-home" class="mx-auto max-w-7xl px-5 pt-12 pb-32 md:px-8">
   <p class="text-sm font-bold text-emerald-700">Library workspace</p>
   <h1 class="mt-2 text-4xl font-black text-forest-950">Welcome, {data.user.name}</h1>
   {#if form?.error}<p role="alert" class="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{form.error}</p>{/if}
@@ -110,7 +110,7 @@
     <p role="alert" class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">The library workspace is temporarily unavailable because the database cannot be reached. Please try again shortly.</p>
   {:else if data.library}
     <p class="mt-3 text-slate-600">{data.library.name} · {data.library.place}</p>
-    <section class="mt-8 grid gap-5 rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm sm:p-7 lg:grid-cols-[minmax(230px,.7fr)_minmax(0,1.3fr)]">
+    <section id="admin-attendance" class="mt-8 scroll-mt-5 grid gap-5 rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm sm:p-7 lg:grid-cols-[minmax(230px,.7fr)_minmax(0,1.3fr)]">
       <div class="flex flex-col items-center rounded-2xl bg-emerald-50 p-5 text-center">
         <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-800">{data.library.publicCode ?? 'Library entrance'}</p>
         <h2 class="mt-2 text-xl font-black text-forest-950">Permanent attendance QR</h2>
@@ -147,7 +147,7 @@
         {/if}
       </div>
     </section>
-    <LoginActivity />
+    <div id="admin-login-activity"><LoginActivity /></div>
     <section id="homepage-slide-request" class="mt-8 overflow-hidden rounded-3xl border border-emerald-950/10 bg-white shadow-sm">
       <div class="bg-gradient-to-r from-forest-950 to-emerald-800 px-6 py-5 text-white">
         <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-100">Homepage promotion</p>
@@ -185,7 +185,7 @@
         </div>
       </div>
     </section>
-    <section class="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <section id="admin-floor-setup" class="mt-8 scroll-mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
       {#if !data.floorColumnsAvailable}<p role="status" class="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-7">Column and common-seat setup will be available after the library floor columns migration is applied.</p>{/if}
       <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
         <div class="flex items-center gap-3"><span class="grid size-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-800"><Building2 size={23} /></span><div><h2 class="text-xl font-black text-forest-950">Library Floor Setup</h2><p class="mt-1 text-sm text-slate-500">Create floors, add columns and seats, and manage total capacity.</p></div></div>
@@ -280,7 +280,7 @@
       {/if}
     </section>
 
-    <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">
+    <section id="admin-documents" class="mt-6 scroll-mt-5 rounded-3xl border border-emerald-950/10 bg-white p-6">
       <div class="flex items-center gap-3"><FileText class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Library documents</h2><p class="text-sm text-slate-500">Upload notes, books and other files for students to download in the mobile app.</p></div></div>
       <form method="POST" action="?/uploadDocument" enctype="multipart/form-data" class="mt-5 grid gap-4 md:grid-cols-[1fr_170px_1fr_auto] md:items-end">
         <label class="grid gap-1.5 text-sm font-bold">Title<input name="title" maxlength="120" minlength="2" required placeholder="Compiler Design Notes" class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
@@ -310,7 +310,7 @@
       {:else}<p class="mt-5 text-sm text-slate-500">No library documents uploaded yet. Add the first file above and it will appear in the student app.</p>{/if}
     </section>
 
-    <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">
+    <section id="admin-fees" class="mt-6 scroll-mt-5 rounded-3xl border border-emerald-950/10 bg-white p-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex items-center gap-3"><MessageCircle class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Unpaid fee reminders</h2><p class="text-sm text-slate-500">Sends individual WhatsApp reminders only to students who opted in.</p></div></div>
         <div class="flex flex-wrap items-end gap-3"><label class="grid gap-1 text-sm font-bold">Fee month<input type="month" bind:value={feeMonth} class="rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label><button type="button" onclick={sendReminders} disabled={reminderBusy} class="rounded-xl bg-forest-900 px-5 py-3 font-bold text-white disabled:opacity-60">{reminderBusy ? 'Sending…' : 'Send reminders'}</button></div>
@@ -318,7 +318,7 @@
       {#if reminderResult}<p role="status" class="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{reminderResult}</p>{/if}
     </section>
 
-    <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">
+    <section id="admin-students" class="mt-6 scroll-mt-5 rounded-3xl border border-emerald-950/10 bg-white p-6">
       <div class="flex items-center gap-3"><UsersRound class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Student seats</h2><p class="text-sm text-slate-500">Assign or update a student’s floor and seat. Aadhaar is encrypted; only its last four digits appear here.</p></div></div>
       {#if data.members.length}
         <div class="mt-5 grid gap-3">
@@ -353,3 +353,44 @@
     <p class="mt-6 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900">No library is linked to this account yet.</p>
   {/if}
 </main>
+
+<nav class="ks-admin-bottom-nav" aria-label="Library admin navigation">
+  <a href="#admin-home"><Building2 size={20} /><span>Home</span></a>
+  <a href="#admin-attendance"><CalendarCheck2 size={20} /><span>Attendance</span></a>
+  <a href="#admin-students"><UsersRound size={20} /><span>Students</span></a>
+  <a href="#admin-fees"><MessageCircle size={20} /><span>Fees</span></a>
+  <details class="ks-admin-more">
+    <summary><LayoutGrid size={20} /><span>More</span></summary>
+    <div class="ks-admin-more-menu">
+      <a href="#admin-floor-setup">Floor and seats</a>
+      <a href="#admin-documents">Documents</a>
+      <a href="#admin-login-activity">Login activity</a>
+    </div>
+  </details>
+</nav>
+
+<style>
+  .ks-admin-bottom-nav {
+    position: fixed; z-index: 40; left: 50%; bottom: 0; transform: translateX(-50%);
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch;
+    width: min(100%, 720px); padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    border: 1px solid #dce8df; border-bottom: 0; border-radius: 20px 20px 0 0;
+    background: rgba(255,255,255,.97); box-shadow: 0 -8px 28px rgba(16,55,31,.12); backdrop-filter: blur(12px);
+  }
+  .ks-admin-bottom-nav > a, .ks-admin-more summary {
+    display: flex; min-width: 0; min-height: 48px; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border: 0; border-radius: 12px; background: transparent; color: #657469; text-align: center; text-decoration: none;
+    font: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .ks-admin-bottom-nav > a:hover, .ks-admin-more summary:hover { color: #087b39; background: #eff8f1; }
+  .ks-admin-more { position: relative; }
+  .ks-admin-more summary { list-style: none; }
+  .ks-admin-more summary::-webkit-details-marker { display: none; }
+  .ks-admin-more-menu {
+    position: absolute; right: 0; bottom: calc(100% + 12px); display: grid; width: 190px; gap: 3px;
+    padding: 7px; border: 1px solid #dce8df; border-radius: 16px; background: #fff; box-shadow: 0 12px 36px rgba(16,55,31,.16);
+  }
+  .ks-admin-more-menu a { padding: 10px 12px; border-radius: 10px; color: #173c26; font-size: 13px; font-weight: 700; text-decoration: none; }
+  .ks-admin-more-menu a:hover { background: #eff8f1; }
+  @media (min-width: 960px) { .ks-admin-bottom-nav { bottom: 14px; border-bottom: 1px solid #dce8df; border-radius: 20px; } }
+</style>
