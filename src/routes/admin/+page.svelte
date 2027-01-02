@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Armchair, BookOpenCheck, Building2, FileText, LayoutGrid, MessageCircle, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-svelte';
+  import { onMount } from 'svelte';
+  import { Armchair, BookOpenCheck, Building2, CalendarCheck2, Clock3, FileText, LayoutGrid, MessageCircle, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-svelte';
   import { formatCurrency, formatDate, formatFileSize } from '$lib/format';
   let { data, form } = $props();
   let docsByStudent = $derived.by(() => {
@@ -17,12 +18,41 @@
   let floorSection = $state<'columns' | 'common'>('columns');
   let selectedColumnId = $state('');
   let newFloorName = $state('');
+  let attendanceQr = $state<{ qrDataUrl: string; publicCode: string | null; libraryName: string } | null>(null);
+  let attendanceRows = $state<Array<{ id: string; name: string; mobile: string | null; seatNumber: number | null; floorNumber: number; checkInAt: string; checkOutAt: string | null }>>([]);
+  let attendanceError = $state('');
+  let attendanceLoading = $state(true);
   let selectedFloor = $derived(data.floors.find((floor) => floor.id === activeFloorId) ?? data.floors[0]);
   let selectedColumns = $derived(data.floorColumns.filter((column) => column.floorId === selectedFloor?.id && column.columnNumber > 0).sort((a, b) => a.columnNumber - b.columnNumber));
   let selectedColumn = $derived(selectedColumns.find((column) => column.id === selectedColumnId) ?? selectedColumns[0]);
   let commonSeatCount = $derived(data.floorColumns.find((column) => column.floorId === selectedFloor?.id && column.columnNumber === 0)?.seatCount ?? 0);
   let floorCapacity = $derived((selectedFloor?.seatCount ?? 0) + commonSeatCount);
   let totalCommonSeats = $derived(data.floorColumns.filter((column) => column.columnNumber === 0).reduce((sum, column) => sum + column.seatCount, 0));
+
+  async function refreshAttendance() {
+    try {
+      const [qrResponse, rowsResponse] = await Promise.all([fetch('/api/admin/attendance/qr'), fetch('/api/admin/attendance')]);
+      const qr = await qrResponse.json().catch(() => ({}));
+      const rows = await rowsResponse.json().catch(() => ({}));
+      if (!qrResponse.ok) throw new Error(qr.message || 'Attendance QR could not be loaded.');
+      if (!rowsResponse.ok) throw new Error(rows.message || 'Attendance could not be loaded.');
+      attendanceQr = qr;
+      attendanceRows = Array.isArray(rows.records) ? rows.records : [];
+      attendanceError = '';
+    } catch (cause) {
+      attendanceError = cause instanceof Error ? cause.message : 'Attendance is temporarily unavailable.';
+    } finally { attendanceLoading = false; }
+  }
+
+  function attendanceTime(value: string | null) {
+    return value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : 'Checked in';
+  }
+
+  onMount(() => {
+    void refreshAttendance();
+    const timer = window.setInterval(() => void refreshAttendance(), 30_000);
+    return () => window.clearInterval(timer);
+  });
 
   function columnSeatStart(columnNumber: number) {
     return selectedColumns.filter((column) => column.columnNumber < columnNumber).reduce((sum, column) => sum + column.seatCount, 0);
@@ -79,6 +109,43 @@
     <p role="alert" class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">The library workspace is temporarily unavailable because the database cannot be reached. Please try again shortly.</p>
   {:else if data.library}
     <p class="mt-3 text-slate-600">{data.library.name} · {data.library.place}</p>
+    <section class="mt-8 grid gap-5 rounded-3xl border border-emerald-100 bg-white p-5 shadow-sm sm:p-7 lg:grid-cols-[minmax(230px,.7fr)_minmax(0,1.3fr)]">
+      <div class="flex flex-col items-center rounded-2xl bg-emerald-50 p-5 text-center">
+        <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-800">{data.library.publicCode ?? 'Library entrance'}</p>
+        <h2 class="mt-2 text-xl font-black text-forest-950">Permanent attendance QR</h2>
+        {#if attendanceQr}
+          <img src={attendanceQr.qrDataUrl} alt="Permanent attendance QR for this library" class="mt-3 size-52 rounded-xl bg-white p-2" />
+          <a href={attendanceQr.qrDataUrl} download={`${data.library.publicCode ?? 'library'}-attendance-qr.png`} class="mt-3 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-900">Download entrance QR</a>
+          <p class="mt-3 max-w-xs text-xs leading-5 text-emerald-950/75">Display or print this code at your entrance. Students scan it on arrival and again when leaving.</p>
+        {:else if attendanceLoading}
+          <div class="mt-8 grid size-52 place-items-center rounded-xl border border-emerald-100 bg-white text-sm text-slate-500">Preparing QR…</div>
+        {:else}
+          <div class="mt-8 grid size-52 place-items-center rounded-xl border border-amber-200 bg-white p-4 text-sm text-amber-900">Attendance QR unavailable</div>
+        {/if}
+      </div>
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><p class="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Live desk</p><h2 class="mt-1 flex items-center gap-2 text-xl font-black text-forest-950"><CalendarCheck2 size={21} class="text-emerald-700" />Today’s attendance</h2><p class="mt-1 text-sm text-slate-500">Check-ins and check-outs refresh automatically.</p></div>
+          <button type="button" onclick={() => void refreshAttendance()} class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700"><RefreshCw size={15} /> Refresh</button>
+        </div>
+        {#if attendanceError}<p role="alert" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{attendanceError}</p>{/if}
+        <div class="mt-4 flex flex-wrap gap-2"><span class="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-900">{attendanceRows.length} visits</span><span class="rounded-full bg-blue-50 px-3 py-1 text-sm font-bold text-blue-900">{attendanceRows.filter((row) => !row.checkOutAt).length} inside now</span></div>
+        {#if attendanceLoading && !attendanceRows.length}
+          <p class="mt-6 text-sm text-slate-500">Loading today’s visits…</p>
+        {:else if attendanceRows.length}
+          <div class="mt-4 grid max-h-[450px] gap-2 overflow-y-auto pr-1">
+            {#each [...attendanceRows].reverse() as row (row.id)}
+              <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 px-3 py-3 sm:px-4">
+                <div class="min-w-0"><p class="truncate font-bold text-forest-950">{row.name}</p><p class="mt-0.5 text-xs text-slate-500">{row.floorNumber ? `Floor ${row.floorNumber} · ` : ''}{row.seatNumber ? `Seat ${row.seatNumber} · ` : ''}{attendanceTime(row.checkInAt)} in</p></div>
+                <div class="flex items-center gap-2 text-right"><Clock3 size={15} class={row.checkOutAt ? 'text-slate-400' : 'text-emerald-700'} /><div><p class="text-sm font-bold {row.checkOutAt ? 'text-slate-700' : 'text-emerald-800'}">{row.checkOutAt ? attendanceTime(row.checkOutAt) : 'Inside now'}</p><p class="text-[11px] text-slate-500">{row.checkOutAt ? 'Checked out' : 'Not checked out'}</p></div></div>
+              </article>
+            {/each}
+          </div>
+        {:else}
+          <div class="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><UsersRound size={24} class="mx-auto text-slate-400" /><p class="mt-2 font-bold text-slate-700">No student check-ins today</p><p class="mt-1 text-sm text-slate-500">Keep the QR visible at the library entrance.</p></div>
+        {/if}
+      </div>
+    </section>
     <section id="homepage-slide-request" class="mt-8 overflow-hidden rounded-3xl border border-emerald-950/10 bg-white shadow-sm">
       <div class="bg-gradient-to-r from-forest-950 to-emerald-800 px-6 py-5 text-white">
         <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-100">Homepage promotion</p>

@@ -97,11 +97,12 @@
       </section>
 
       <div class="stats-grid">
-        <div class="stat-card">
+        <a class="stat-card" href="/app/attendance">
           <span class="stat-icon green"><CalendarCheck size={20} strokeWidth={2.1} /></span>
           <strong>My Attendance</strong>
           <span class="stat-value">{data.attendancePercent}%</span>
-        </div>
+          <span class="text-xs font-bold text-emerald-800">Scan library QR →</span>
+        </a>
         <a class="stat-card" href="/app/fee">
           <span class="stat-icon amber"><IndianRupee size={20} strokeWidth={2.2} /></span>
           <strong>My Fee</strong>
