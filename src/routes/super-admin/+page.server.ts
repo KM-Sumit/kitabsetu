@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db/client';
 import {
-  feePayments, homepageSlideRequests, libraries, libraryFloors, students, subscriptions, userAlerts, users,
+  feePayments, homepageSlideRequests, libraries, libraryFloorColumns, libraryFloors, students, subscriptions, userAlerts, users,
 } from '$lib/server/db/schema';
 import { roleHomePath } from '$lib/server/auth/roles';
 import { emailPattern, mobilePattern } from '$lib/server/auth/login';
@@ -45,6 +45,16 @@ function normalizeIndianMobile(value: string) {
 
 function isUniqueViolation(cause: unknown) {
   return Boolean(cause && typeof cause === 'object' && 'code' in cause && String((cause as { code?: unknown }).code) === '23505');
+}
+
+function postgresErrorMetadata(cause: unknown) {
+  if (!cause || typeof cause !== 'object') return { code: '', constraint: '', table: '' };
+  const record = cause as { code?: unknown; constraint_name?: unknown; constraint?: unknown; table_name?: unknown; table?: unknown };
+  return {
+    code: typeof record.code === 'string' ? record.code : '',
+    constraint: typeof record.constraint_name === 'string' ? record.constraint_name : typeof record.constraint === 'string' ? record.constraint : '',
+    table: typeof record.table_name === 'string' ? record.table_name : typeof record.table === 'string' ? record.table : '',
+  };
 }
 
 const dateOnly = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.')
@@ -392,6 +402,10 @@ export const actions: Actions = {
       temporaryPasswordEncrypted = encryptTemporaryPassword(parsed.data.adminPassword);
     } catch (error) {
       console.error('Library contact password preparation failed:', error);
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('CREDENTIAL_ENCRYPTION_KEY_BASE64') || message.includes('temporary-password encryption key')) {
+        return actionFail('libraries', 503, 'Password encryption is not configured. Set a valid 32-byte CREDENTIAL_ENCRYPTION_KEY_BASE64 or AADHAAR_ENCRYPTION_KEY_BASE64 in the app environment, then retry.');
+      }
       return actionFail('libraries', 503, 'The library could not be created right now. Please try again.');
     }
     try {
@@ -437,6 +451,10 @@ export const actions: Actions = {
           id: `${libraryId}:floor:1`, libraryId, floorNumber: 1, floorName: 'Ground floor',
           seatCount: parsed.data.seatCount,
         });
+        await tx.insert(libraryFloorColumns).values({
+          id: `${libraryId}:floor:1:column:1`, floorId: `${libraryId}:floor:1`, libraryId,
+          columnNumber: 1, columnName: 'C1', seatCount: parsed.data.seatCount,
+        });
         await tx.insert(subscriptions).values({
           id: randomUUID(), libraryId, plan: parsed.data.subscriptionPlan,
           amount: parsed.data.subscriptionAmount.toFixed(2), startsOn: today, endsOn,
@@ -446,8 +464,18 @@ export const actions: Actions = {
     } catch (cause) {
       if (cause instanceof ActionError) return actionFail('libraries', cause.status, cause.message);
       if (isUniqueViolation(cause)) return actionFail('libraries', 409, 'Email, mobile number or username is already registered.');
-      console.error('Library creation failed:', cause);
-      return actionFail('libraries', 503, 'The library could not be created right now. Please try again.');
+      const metadata = postgresErrorMetadata(cause);
+      console.error('Library creation failed:', metadata, cause instanceof Error ? cause.message : 'Unknown database error');
+      if (metadata.code === '42P01' || metadata.code === '42703') {
+        return actionFail('libraries', 503, 'The PostgreSQL schema is behind this app version. Run the app database bootstrap/migrations, then retry creating the library.');
+      }
+      if (metadata.code.startsWith('08') || metadata.code === 'ECONNREFUSED' || metadata.code === '57P03') {
+        return actionFail('libraries', 503, 'PostgreSQL is unavailable right now. Check DATABASE_URL and the database health check, then retry.');
+      }
+      if (metadata.code === '23503') {
+        return actionFail('libraries', 409, 'A required platform account or library record is missing. Refresh the console, sign in again, and retry.');
+      }
+      return actionFail('libraries', 503, `The library could not be saved (database code ${metadata.code || 'unknown'}). Check the server log and retry.`);
     }
     const loginIdentifier = adminEmail || adminMobile || adminUsername;
     return {
@@ -586,22 +614,36 @@ export const actions: Actions = {
       if (library.floorCount > 1 || floors.length > 1) {
         return actionFail('libraries', 409, 'This library has multiple floors. Its team can update seat capacity in the floor layout.');
       }
+      const columns = await db.select().from(libraryFloorColumns).where(eq(libraryFloorColumns.libraryId, library.id));
+      const numberedColumns = columns.filter((column) => column.columnNumber > 0);
+      const commonSeats = columns.filter((column) => column.columnNumber === 0).reduce((sum, column) => sum + column.seatCount, 0);
+      if (numberedColumns.length > 1) return actionFail('libraries', 409, 'This library uses multiple seat columns. Its team can update capacity in the floor layout.');
+      if (parsed.data.seatCount <= commonSeats) return actionFail('libraries', 400, `Total capacity must be greater than its ${commonSeats} common seats.`);
+      const numberedSeatCount = parsed.data.seatCount - commonSeats;
       const [assigned] = await db.select({ seatNumber: students.seatNumber }).from(students)
         .where(and(eq(students.libraryId, library.id), eq(students.status, 'approved'), isNotNull(students.seatNumber)))
         .orderBy(desc(students.seatNumber)).limit(1);
       const maxAssigned = assigned?.seatNumber ?? 0;
-      if (parsed.data.seatCount < maxAssigned) {
+      if (numberedSeatCount < maxAssigned) {
         return actionFail('libraries', 400, `Seat capacity cannot be lower than assigned seat ${maxAssigned}.`);
       }
       await db.transaction(async (tx) => {
         await tx.update(libraries).set({ seatCount: parsed.data.seatCount }).where(eq(libraries.id, library.id));
         await tx.insert(libraryFloors).values({
           id: `${library.id}:floor:1`, libraryId: library.id, floorNumber: 1,
-          floorName: 'Ground floor', seatCount: parsed.data.seatCount,
+          floorName: 'Ground floor', seatCount: numberedSeatCount,
         }).onConflictDoUpdate({
           target: [libraryFloors.libraryId, libraryFloors.floorNumber],
-          set: { seatCount: parsed.data.seatCount },
+          set: { seatCount: numberedSeatCount },
         });
+        if (numberedColumns[0]) {
+          await tx.update(libraryFloorColumns).set({ seatCount: numberedSeatCount }).where(eq(libraryFloorColumns.id, numberedColumns[0].id));
+        } else {
+          await tx.insert(libraryFloorColumns).values({
+            id: `${library.id}:floor:1:column:1`, floorId: `${library.id}:floor:1`, libraryId: library.id,
+            columnNumber: 1, columnName: 'C1', seatCount: numberedSeatCount,
+          });
+        }
       });
     } catch (cause) {
       console.error('Library seat capacity update failed:', cause);

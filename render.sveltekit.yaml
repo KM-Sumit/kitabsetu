@@ -4,6 +4,8 @@ services:
     runtime: docker
     plan: free
     region: singapore
+    branch: main
+    autoDeployTrigger: commit
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health

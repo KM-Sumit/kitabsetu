@@ -64,6 +64,18 @@ service's `/api/health`, not PostgreSQL's port.
 Never commit `.env` or provider secrets. Keep Razorpay keys server-side; use
 test-mode credentials until the payment flow is verified end to end.
 
+## Render deployment
+
+The repository-root `render.yaml` is the canonical Render Blueprint and points
+to the SvelteKit Docker image, PostgreSQL health endpoint, and `main` branch.
+Render is configured for commit-based automatic deploys. Changes pushed to this
+feature branch become live after they are merged to the Render-linked `main`
+branch. Keep the service's existing PostgreSQL `DATABASE_URL`, session secret,
+and 32-byte Aadhaar/temporary-credential encryption key in Render's secret
+environment; never put their values in this Blueprint or Git. Blueprint sync
+must target the existing `kitabsetu-web` service so it retains its current
+production database and secret values.
+
 ## Demo data
 
 Seed three approved demo libraries with sample members, fee payments,

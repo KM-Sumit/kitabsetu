@@ -1,50 +1,48 @@
 services:
   - type: web
-    name: kitabsetu
-    runtime: node
+    name: kitabsetu-web
+    runtime: docker
     plan: free
     region: singapore
-    buildCommand: npm ci && npm run web:build
-    startCommand: node server/index.mjs
-    healthCheckPath: /v1/health
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
     envVars:
-      - key: NODE_VERSION
-        value: 22.13.0
-      - key: PYTHON
-        value: python3
-      # Test deployment uses SQLite on the service's ephemeral filesystem.
-      # Data can be reset when Render restarts or redeploys this free service.
-      - key: DB_PATH
-        value: server/data/library.sqlite
-      - key: EXPO_PUBLIC_API_BASE_URL
-        value: https://kitabsetu.onrender.com/v1
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_JWT_SECRET
+        generateValue: true
+      - key: AADHAAR_ENCRYPTION_KEY_BASE64
+        sync: false
+      - key: NODE_ENV
+        value: production
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
         sync: false
-      - key: RAZORPAY_WEBHOOK_SECRET
+      - key: PAYMENT_BASIC_AMOUNT_INR
+        value: "1"
+      - key: R2_ACCOUNT_ID
         sync: false
-      # Password recovery is handled by Supabase Auth. Add these secret values
-      # to the existing Render service's Environment page.
-      - key: SUPABASE_URL
+      - key: R2_ACCESS_KEY_ID
         sync: false
-      - key: SUPABASE_PUBLISHABLE_KEY
+      - key: R2_SECRET_ACCESS_KEY
         sync: false
-      - key: SUPABASE_PASSWORD_RESET_REDIRECT_URL
-        value: https://kitabsetu.onrender.com/reset-password
-      - key: JWT_SECRET
-        generateValue: true
-      - key: SUPERADMIN_USERNAME
-        value: superadmin
-      - key: SUPERADMIN_PASSWORD
-        generateValue: true
+      - key: R2_BUCKET
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
       - key: WHATSAPP_ACCESS_TOKEN
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
         sync: false
       - key: WHATSAPP_TEMPLATE_NAME
-        sync: false
-      - key: WHATSAPP_PAYMENT_TEMPLATE_NAME
         sync: false
       - key: WHATSAPP_TEMPLATE_LANGUAGE
         value: en
