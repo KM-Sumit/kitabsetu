@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     ArrowLeft, ChevronRight, CircleHelp, FolderOpen, IndianRupee, LogOut, Pencil,
-    Settings, UserRound, Wallet,
+    LockKeyhole, Settings, UserRound, Wallet,
   } from 'lucide-svelte';
   import { initials } from '$lib/format';
 
@@ -11,7 +11,8 @@
     { href: '/app/profile/details', label: 'My Details', icon: UserRound },
     { href: '/app/documents', label: 'My Documents', icon: FolderOpen },
     { href: '/app/fee', label: 'My Fee', icon: IndianRupee },
-    { href: '/app/settings', label: 'Settings', icon: Settings },
+    { href: '/app/settings', label: 'Change Password', icon: LockKeyhole },
+    { href: '/app/settings', label: 'Settings & Notifications', icon: Settings },
     { href: '/app/support', label: 'Help & Support', icon: CircleHelp },
   ];
 </script>

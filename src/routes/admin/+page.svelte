@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Armchair, BookOpenCheck, Building2, CalendarCheck2, Clock3, FileText, LayoutGrid, MessageCircle, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-svelte';
+  import LoginActivity from '$lib/components/app/LoginActivity.svelte';
   import { formatCurrency, formatDate, formatFileSize } from '$lib/format';
   let { data, form } = $props();
   let docsByStudent = $derived.by(() => {
@@ -146,6 +147,7 @@
         {/if}
       </div>
     </section>
+    <LoginActivity />
     <section id="homepage-slide-request" class="mt-8 overflow-hidden rounded-3xl border border-emerald-950/10 bg-white shadow-sm">
       <div class="bg-gradient-to-r from-forest-950 to-emerald-800 px-6 py-5 text-white">
         <p class="text-xs font-black uppercase tracking-[.16em] text-emerald-100">Homepage promotion</p>

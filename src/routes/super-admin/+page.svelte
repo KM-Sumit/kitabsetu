@@ -5,6 +5,7 @@
     RefreshCw, Search, ShieldCheck, Trash2, UserRound, UsersRound, Wallet,
   } from 'lucide-svelte';
   import { feeMonthLabel, formatCurrency, formatDate } from '$lib/format';
+  import LoginActivity from '$lib/components/app/LoginActivity.svelte';
 
   let { data, form } = $props();
 
@@ -132,6 +133,8 @@
           <p class="mt-1 text-sm text-slate-500">Total paid subscription records</p>
         </article>
       </section>
+
+      <LoginActivity />
 
       <div class="mt-6 grid gap-6 lg:grid-cols-2">
         <section class="rounded-3xl border border-emerald-950/10 bg-white p-6 shadow-sm">

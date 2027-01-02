@@ -3,7 +3,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { z } from 'zod';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db/client';
-import { users } from '$lib/server/db/schema';
+import { libraries, loginActivity, students, users } from '$lib/server/db/schema';
 import { passwordHash, passwordVerify } from '$lib/server/auth/password';
 import { signSession } from '$lib/server/auth/session';
 
@@ -153,7 +153,31 @@ export type LoginOutcome =
   | { ok: true; account: LoginAccount; token: string }
   | { ok: false; status: number; error: string };
 
-export async function attemptLogin(rawIdentifier: unknown, rawPassword: unknown): Promise<LoginOutcome> {
+export type LoginActivityMetadata = { ipAddress?: string | null; userAgent?: string | null };
+
+async function recordSuccessfulLogin(account: LoginAccount, loginIdentifier: string, metadata: LoginActivityMetadata) {
+  try {
+    let libraryId: string | null = null;
+    if (account.role === 'library_admin') {
+      const [library] = await db.select({ id: libraries.id }).from(libraries).where(eq(libraries.adminId, account.id)).limit(1);
+      libraryId = library?.id ?? null;
+    } else if (account.role === 'student') {
+      const [student] = await db.select({ libraryId: students.libraryId }).from(students)
+        .where(eq(students.userId, account.id)).orderBy(sql`${students.requestedAt} desc`).limit(1);
+      libraryId = student?.libraryId ?? null;
+    }
+    await db.insert(loginActivity).values({
+      id: crypto.randomUUID(), userId: account.id, libraryId, userName: account.name, role: account.role,
+      loginIdentifier: loginIdentifier.slice(0, 254), ipAddress: metadata.ipAddress?.slice(0, 64) || null,
+      userAgent: metadata.userAgent?.slice(0, 512) || null,
+    });
+  } catch (cause) {
+    // Login audit is best-effort: a tracking outage must never lock out a valid account.
+    console.error('Successful sign-in audit could not be recorded:', cause instanceof Error ? cause.message : 'Unknown error');
+  }
+}
+
+export async function attemptLogin(rawIdentifier: unknown, rawPassword: unknown, metadata: LoginActivityMetadata = {}): Promise<LoginOutcome> {
   const identifierText = String(rawIdentifier ?? '').trim();
   const parsed = loginInput.safeParse({ identifier: identifierText, password: rawPassword });
   if (!parsed.success) {
@@ -236,6 +260,7 @@ export async function attemptLogin(rawIdentifier: unknown, rawPassword: unknown)
       mustChangePassword: account.passwordResetRequired,
     });
     loginAttempts.delete(attemptKey);
+    await recordSuccessfulLogin(account, identifierText, metadata);
   } catch (cause) {
     console.error('Login failed:', cause instanceof Error ? cause.message : 'Unknown error');
     return { ok: false, status: 503, error: 'Sign-in is temporarily unavailable. Please try again in a moment.' };

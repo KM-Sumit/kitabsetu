@@ -128,6 +128,13 @@ export const refreshTokens = libraryApp.table('refresh_tokens', {
   expiresAt: bigint('expires_at', { mode: 'number' }).notNull(), revoked: boolean('revoked').notNull().default(false),
 }, (t) => [index('refresh_tokens_user_idx').on(t.userId, t.expiresAt)]);
 
+export const loginActivity = libraryApp.table('login_activity', {
+  id: text('id').primaryKey(), userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+  libraryId: text('library_id').references(() => libraries.id, { onDelete: 'set null' }),
+  userName: text('user_name').notNull(), role: text('role').notNull(), loginIdentifier: text('login_identifier'),
+  loggedAt: instant('logged_at').notNull().defaultNow(), ipAddress: text('ip_address'), userAgent: text('user_agent'),
+}, (t) => [index('login_activity_library_logged_idx').on(t.libraryId, t.loggedAt), index('login_activity_logged_idx').on(t.loggedAt)]);
+
 export const pinResets = libraryApp.table('pin_resets', {
   id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id),
   requestedAt: instant('requested_at').notNull().defaultNow(), status: text('status').notNull().default('pending'),

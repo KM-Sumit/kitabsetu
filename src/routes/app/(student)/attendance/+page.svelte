@@ -84,7 +84,7 @@
 </script>
 
 <svelte:head><title>Attendance scan · KitabSetu</title></svelte:head>
-<main class="mx-auto min-h-screen max-w-xl px-4 py-6 sm:px-6">
+<main class="mx-auto min-h-screen max-w-xl px-4 py-6 pb-32 sm:px-6">
   <a href="/app/home" class="inline-flex items-center gap-2 text-sm font-bold text-emerald-900"><ArrowLeft size={18} /> Student home</a>
   <header class="mt-7">
     <div class="grid size-12 place-items-center rounded-2xl bg-emerald-100 text-emerald-800"><QrCode size={25} /></div>

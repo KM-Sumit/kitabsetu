@@ -15,10 +15,14 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-  default: async ({ request, cookies }) => {
+  default: async ({ request, cookies, getClientAddress }) => {
     const form = await request.formData();
     const identifier = String(form.get('identifier') ?? '');
-    const outcome = await attemptLogin(identifier, form.get('password') ?? '');
+    let ipAddress: string | null = null;
+    try { ipAddress = getClientAddress(); } catch { /* Login still works when a proxy does not expose the remote address. */ }
+    const outcome = await attemptLogin(identifier, form.get('password') ?? '', {
+      ipAddress, userAgent: request.headers.get('user-agent'),
+    });
     if (!outcome.ok) return fail(outcome.status, { error: outcome.error, identifier });
     setSessionCookie(cookies, outcome.token);
     redirect(303, outcome.account.passwordResetRequired
