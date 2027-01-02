@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, ilike, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { env } from '$env/dynamic/private';
@@ -148,6 +148,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         submittedAt: libraries.submittedAt, reviewedAt: libraries.reviewedAt,
         adminId: libraries.adminId, adminName: users.name, adminEmail: users.email,
         adminUsername: users.username, adminMobile: users.mobile, adminActive: users.active,
+        adminTemporaryPasswordEncrypted: users.temporaryPasswordEncrypted,
       }).from(libraries).innerJoin(users, eq(users.id, libraries.adminId)).orderBy(asc(libraries.name)),
       db.select({
         libraryId: students.libraryId, status: students.status,
@@ -239,10 +240,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     }));
 
     const statusRank: Record<string, number> = { pending: 0, approved: 1, suspended: 2, rejected: 3 };
-    const libraryViews = libraryRows.map((row) => {
+    const libraryViews = libraryRows.map(({ adminTemporaryPasswordEncrypted, ...row }) => {
       const studentStat = statsByLibrary.get(row.id);
       return {
         ...row,
+        adminTemporaryPassword: adminTemporaryPasswordEncrypted ? decryptTemporaryPassword(adminTemporaryPasswordEncrypted) : null,
         activeMembers: studentStat?.approved ?? 0,
         pendingStudents: studentStat?.pending ?? 0,
         totalStudents: studentStat?.total ?? 0,
@@ -512,6 +514,7 @@ export const actions: Actions = {
     try {
       const library = await db.query.libraries.findFirst({ where: eq(libraries.id, parsed.data.libraryId) });
       if (!library) return actionFail('libraries', 404, 'Library was not found.');
+      if (library.status === 'deleted') return actionFail('libraries', 409, 'This library is archived as deleted and cannot be reactivated.');
       const nextStatus = parsed.data.status;
       await db.transaction(async (tx) => {
         await tx.update(libraries).set({
@@ -536,6 +539,35 @@ export const actions: Actions = {
       rejected: 'Library request rejected.',
     };
     return actionOk('libraries', messages[parsed.data.status] ?? 'Library status updated.');
+  },
+
+  deleteLibrary: async ({ request, locals }) => {
+    const deniedResult = denied(locals, 'libraries');
+    if (deniedResult) return deniedResult;
+    const form = await request.formData();
+    const parsed = z.object({ libraryId: z.string().trim().min(1).max(100) }).safeParse({
+      libraryId: String(form.get('libraryId') ?? ''),
+    });
+    if (!parsed.success) return actionFail('libraries', 400, 'Choose a valid library.');
+    try {
+      const library = await db.query.libraries.findFirst({ where: eq(libraries.id, parsed.data.libraryId) });
+      if (!library) return actionFail('libraries', 404, 'Library was not found.');
+      if (library.status === 'deleted') return actionFail('libraries', 409, 'This library is already deleted.');
+      const studentAccounts = await db.select({ userId: students.userId }).from(students)
+        .where(eq(students.libraryId, library.id));
+      const accountIds = [...new Set([library.adminId, ...studentAccounts.map((student) => student.userId)])];
+      await db.transaction(async (tx) => {
+        await tx.update(libraries).set({ status: 'deleted', reviewedAt: new Date() }).where(eq(libraries.id, library.id));
+        if (accountIds.length) {
+          await tx.update(users).set({ active: false, sessionVersion: sql`${users.sessionVersion} + 1` })
+            .where(inArray(users.id, accountIds));
+        }
+      });
+    } catch (cause) {
+      console.error('Library deletion failed:', cause);
+      return actionFail('libraries', 503, 'The library could not be removed right now. Please try again.');
+    }
+    return actionOk('libraries', 'Library removed from active use. Student, fee and subscription history has been retained.');
   },
 
   updateLibrarySeats: async ({ request, locals }) => {
@@ -593,6 +625,10 @@ export const actions: Actions = {
       });
       if (!account) return actionFail('accounts', 404, 'Library contact account was not found.');
       const nextActive = parsed.data.active === 'true';
+      if (nextActive) {
+        const library = await db.query.libraries.findFirst({ where: eq(libraries.adminId, account.id) });
+        if (library?.status === 'deleted') return actionFail('accounts', 409, 'This library is deleted. Create a new library instead of re-enabling this contact.');
+      }
       await db.update(users).set({
         active: nextActive,
         ...(nextActive ? {} : { sessionVersion: sql`${users.sessionVersion} + 1` }),

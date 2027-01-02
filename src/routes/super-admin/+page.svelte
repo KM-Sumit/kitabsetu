@@ -2,7 +2,7 @@
   import {
     BellRing, Building2, CalendarDays, CheckCircle2, CircleAlert, CreditCard, GraduationCap,
     Image, IndianRupee, KeyRound, LayoutDashboard, LibraryBig, MapPin, Megaphone, Plus,
-    RefreshCw, Search, ShieldCheck, UserRound, UsersRound, Wallet,
+    RefreshCw, Search, ShieldCheck, Trash2, UserRound, UsersRound, Wallet,
   } from 'lucide-svelte';
   import { feeMonthLabel, formatCurrency, formatDate } from '$lib/format';
 
@@ -28,7 +28,7 @@
   function statusBadge(status: string) {
     if (status === 'approved' || status === 'active' || status === 'paid') return 'bg-emerald-100 text-emerald-800';
     if (status === 'pending') return 'bg-amber-100 text-amber-900';
-    if (status === 'expired' || status === 'rejected') return 'bg-red-100 text-red-800';
+    if (status === 'expired' || status === 'rejected' || status === 'deleted') return 'bg-red-100 text-red-800';
     if (status === 'suspended') return 'bg-slate-200 text-slate-800';
     return 'bg-slate-100 text-slate-700';
   }
@@ -280,10 +280,13 @@
                     <form method="POST" action="?tab=libraries&/setLibraryStatus" onsubmit={(event) => { if (!confirm(`Reject ${library.name}?`)) event.preventDefault(); }}><input type="hidden" name="libraryId" value={library.id} /><input type="hidden" name="status" value="rejected" /><button class="rounded-xl border border-red-200 px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-50">Reject</button></form>
                   {:else if library.status === 'approved'}
                     <form method="POST" action="?tab=libraries&/setLibraryStatus" onsubmit={(event) => { if (!confirm(`Suspend ${library.name}? Its contact account will be disabled.`)) event.preventDefault(); }}><input type="hidden" name="libraryId" value={library.id} /><input type="hidden" name="status" value="suspended" /><button class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Suspend</button></form>
+                  {:else if library.status === 'deleted'}
+                    <span class="rounded-xl bg-red-50 px-4 py-2 text-sm font-bold text-red-800">Deleted · records retained</span>
                   {:else}
                     <form method="POST" action="?tab=libraries&/setLibraryStatus"><input type="hidden" name="libraryId" value={library.id} /><input type="hidden" name="status" value="approved" /><button class="rounded-xl bg-forest-900 px-4 py-2 text-sm font-bold text-white hover:bg-forest-800">Restore access</button></form>
                   {/if}
                   <a href={`?tab=subscriptions&libraryId=${encodeURIComponent(library.id)}#record-subscription`} class="rounded-xl border border-emerald-950/15 px-4 py-2 text-sm font-bold text-forest-900 hover:bg-emerald-50">Record subscription</a>
+                  {#if library.status !== 'deleted'}<form method="POST" action="?tab=libraries&/deleteLibrary" onsubmit={(event) => { if (!confirm(`Delete ${library.name} and deactivate its admin and student accounts? Existing fee, student and subscription records will be kept.`)) event.preventDefault(); }}><input type="hidden" name="libraryId" value={library.id} /><button class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-50"><Trash2 size={15} /> Delete library</button></form>{/if}
                 </div>
               </div>
 
@@ -292,6 +295,17 @@
                   <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Library contact</p>
                   <p class="mt-1 font-bold text-forest-950">{library.adminName} <span class="text-xs font-semibold {library.adminActive ? 'text-emerald-700' : 'text-red-700'}">({library.adminActive ? 'active' : 'inactive'})</span></p>
                   <p class="mt-1 break-words text-xs text-slate-500">{[library.adminEmail, library.adminMobile, library.adminUsername].filter(Boolean).join(' · ') || 'No sign-in identifier'}</p>
+                  <div class="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+                    {#if resetPasswords[library.adminId]}
+                      <p><b>Temporary password:</b> <code class="select-all break-all">{resetPasswords[library.adminId]}</code></p>
+                    {:else if library.adminTemporaryPassword}
+                      <p><b>Temporary password:</b> <code class="select-all break-all">{library.adminTemporaryPassword}</code></p>
+                    {:else}
+                      <p>The admin changed their password; it can’t be viewed. Reset to issue a new temporary password.</p>
+                    {/if}
+                    <button type="button" onclick={() => resetAdminPassword(library.adminId, library.adminName)} disabled={resetBusy === library.adminId} class="mt-2 inline-flex items-center gap-1 font-bold underline disabled:opacity-60">{resetBusy === library.adminId ? 'Resetting…' : 'Reset & show temporary password'}</button>
+                    {#if resetErrors[library.adminId]}<p role="alert" class="mt-1 text-red-700">{resetErrors[library.adminId]}</p>{/if}
+                  </div>
                 </div>
                 <div>
                   <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Membership</p>
