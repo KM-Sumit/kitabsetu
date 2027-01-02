@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookOpenCheck, FileText, MessageCircle, UsersRound } from 'lucide-svelte';
+  import { Armchair, BookOpenCheck, Building2, FileText, LayoutGrid, MessageCircle, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-svelte';
   import { formatCurrency, formatDate, formatFileSize } from '$lib/format';
   let { data, form } = $props();
   let docsByStudent = $derived.by(() => {
@@ -13,6 +13,25 @@
   let temporaryPins = $state<Record<string, string>>({});
   let pinErrors = $state<Record<string, string>>({});
   let pinBusy = $state<string | null>(null);
+  let activeFloorId = $state('');
+  let floorSection = $state<'columns' | 'common'>('columns');
+  let selectedColumnId = $state('');
+  let newFloorName = $state('');
+  let selectedFloor = $derived(data.floors.find((floor) => floor.id === activeFloorId) ?? data.floors[0]);
+  let selectedColumns = $derived(data.floorColumns.filter((column) => column.floorId === selectedFloor?.id && column.columnNumber > 0).sort((a, b) => a.columnNumber - b.columnNumber));
+  let selectedColumn = $derived(selectedColumns.find((column) => column.id === selectedColumnId) ?? selectedColumns[0]);
+  let commonSeatCount = $derived(data.floorColumns.find((column) => column.floorId === selectedFloor?.id && column.columnNumber === 0)?.seatCount ?? 0);
+  let floorCapacity = $derived((selectedFloor?.seatCount ?? 0) + commonSeatCount);
+  let totalCommonSeats = $derived(data.floorColumns.filter((column) => column.columnNumber === 0).reduce((sum, column) => sum + column.seatCount, 0));
+
+  function columnSeatStart(columnNumber: number) {
+    return selectedColumns.filter((column) => column.columnNumber < columnNumber).reduce((sum, column) => sum + column.seatCount, 0);
+  }
+
+  function assignedStudent(columnNumber: number, localSeat: number) {
+    const seatNumber = columnSeatStart(columnNumber) + localSeat;
+    return data.members.find((member) => member.floorNumber === selectedFloor?.floorNumber && member.seatNumber === seatNumber && member.status === 'approved');
+  }
 
   async function resetStudentPin(id: string, name: string) {
     if (!confirm(`Reset ${name}'s PIN? Their current sessions will end.`)) return;
@@ -97,14 +116,99 @@
         </div>
       </div>
     </section>
-    <section class="mt-8 rounded-3xl border border-emerald-950/10 bg-white p-6">
-      <div class="flex items-center gap-3"><BookOpenCheck class="text-emerald-700" size={23} /><div><h2 class="font-extrabold text-forest-950">Floors and seats</h2><p class="text-sm text-slate-500">Each floor has its own seat numbers and capacity.</p></div></div>
-      <form method="POST" action="?/saveFloors" class="mt-5 grid gap-4 sm:grid-cols-[180px_1fr_auto] sm:items-end">
-        <label class="grid gap-2 text-sm font-bold">Number of floors<input name="floorCount" type="number" min="1" max="20" value={data.floors.length || data.library.floorCount} required class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /></label>
-        <label class="grid gap-2 text-sm font-bold">Seat capacity on each floor<input name="seatCounts" value={data.floors.map((floor) => floor.seatCount).join(',') || data.library.seatCount} required class="rounded-xl border border-slate-300 px-4 py-3 font-normal" /><small class="font-normal text-slate-500">Comma-separated by floor, e.g. 20, 24, 18.</small></label>
-        <button class="rounded-xl bg-forest-900 px-5 py-3 font-bold text-white">Save layout</button>
-      </form>
-      <div class="mt-5 flex flex-wrap gap-2">{#each data.floors as floor}<span class="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900">{floor.floorName}: {floor.seatCount} seats</span>{/each}</div>
+    <section class="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      {#if !data.floorColumnsAvailable}<p role="status" class="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-7">Column and common-seat setup will be available after the library floor columns migration is applied.</p>{/if}
+      <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
+        <div class="flex items-center gap-3"><span class="grid size-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-800"><Building2 size={23} /></span><div><h2 class="text-xl font-black text-forest-950">Library Floor Setup</h2><p class="mt-1 text-sm text-slate-500">Create floors, add columns and seats, and manage total capacity.</p></div></div>
+        <form method="POST" action="?/createFloor" class="flex flex-wrap items-center gap-2">
+          <input bind:value={newFloorName} name="floorName" maxlength="48" minlength="2" required aria-label="New floor name" placeholder="e.g. Third Floor" class="min-w-36 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          <button class="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-800"><Plus size={17} /> Create floor</button>
+        </form>
+      </header>
+      {#if data.floors.length}
+        <div class="flex gap-2 overflow-x-auto border-b border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-7">
+          {#each data.floors as floor}
+            {@const commonCount = data.floorColumns.find((column) => column.floorId === floor.id && column.columnNumber === 0)?.seatCount ?? 0}
+            <button type="button" onclick={() => { activeFloorId = floor.id; selectedColumnId = ''; }} class="min-w-44 rounded-2xl border px-4 py-3 text-left transition {selectedFloor?.id === floor.id ? 'border-emerald-700 bg-emerald-700 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-800 hover:border-emerald-300'}">
+              <span class="block font-extrabold">{floor.floorName}</span><span class="mt-1 block text-xs opacity-80">{data.floorColumns.filter((column) => column.floorId === floor.id && column.columnNumber > 0).length} Columns <span class="px-1">|</span> {floor.seatCount + commonCount} Seats</span>
+            </button>
+          {/each}
+        </div>
+        <div class="grid gap-5 p-5 sm:p-7 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,.75fr)]">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2"><Building2 class="text-emerald-700" size={22} /><h3 class="text-xl font-black text-forest-950">{selectedFloor?.floorName}</h3><span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Active</span></div>
+              <form method="POST" action="?/deleteFloor" onsubmit={(event) => { if (!confirm('Delete this floor? Its student assignments must be moved first.')) event.preventDefault(); }}><input type="hidden" name="floorNumber" value={selectedFloor?.floorNumber ?? 0} /><button class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50"><Trash2 size={15} /> Delete floor</button></form>
+            </div>
+            <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div class="rounded-2xl border border-slate-200 bg-white p-3"><span class="text-xs text-slate-500">Columns</span><strong class="mt-1 block text-2xl text-forest-950">{selectedColumns.length}</strong></div>
+              <div class="rounded-2xl border border-slate-200 bg-white p-3"><span class="text-xs text-slate-500">Numbered seats</span><strong class="mt-1 block text-2xl text-forest-950">{selectedFloor?.seatCount ?? 0}</strong></div>
+              <div class="rounded-2xl border border-slate-200 bg-white p-3"><span class="text-xs text-slate-500">Common seats</span><strong class="mt-1 block text-2xl text-forest-950">{commonSeatCount}</strong></div>
+              <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-3"><span class="text-xs text-emerald-800">Total capacity</span><strong class="mt-1 block text-2xl text-emerald-900">{floorCapacity}</strong></div>
+            </div>
+            <div class="mt-5 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50/50 p-3 sm:p-4">
+              {#if selectedColumns.length}
+                <div class="flex min-w-max items-start gap-2.5">
+                  {#each selectedColumns as column}
+                    <article class="w-28 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:w-32">
+                      <h4 class="mb-2 rounded-xl bg-emerald-100 px-2 py-2 text-center text-sm font-black text-emerald-900">{column.columnName} ({column.seatCount})</h4>
+                      <div class="grid gap-1">
+                        {#each Array.from({ length: column.seatCount }, (_, index) => index + 1) as localSeat}
+                          {@const member = assignedStudent(column.columnNumber, localSeat)}
+                          {@const seatCode = `${column.columnName}-${String(localSeat).padStart(2, '0')}`}
+                          <div title={member ? `${seatCode} · ${member.name} · ${member.seatShift.replace('_', ' ')}` : `${seatCode} · Available`} class="flex items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold {member ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-700'}"><Armchair size={13} class={member ? 'text-amber-700' : 'text-emerald-700'} />{seatCode}</div>
+                        {/each}
+                      </div>
+                    </article>
+                  {/each}
+                  <form method="POST" action="?/addFloorColumn" class="w-28 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/70 p-2 sm:w-32">
+                    <input type="hidden" name="floorNumber" value={selectedFloor?.floorNumber ?? 0} /><label class="grid gap-1 text-xs font-bold text-slate-700">New column seats<input name="seatCount" type="number" min="1" max="100" value="10" required class="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm" /></label><button class="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-emerald-700 px-2 py-2 text-xs font-bold text-white"><Plus size={14} /> Add column</button>
+                  </form>
+                </div>
+              {:else}
+                <div class="grid min-h-44 place-items-center rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center"><div><LayoutGrid class="mx-auto text-emerald-700" size={28} /><p class="mt-2 font-bold text-slate-800">No columns on this floor yet</p><p class="mt-1 text-sm text-slate-500">Add a column from the setup panel.</p></div></div>
+              {/if}
+            </div>
+          </div>
+          <aside class="grid content-start gap-4">
+            <div class="overflow-hidden rounded-2xl border border-slate-200">
+              <div class="grid grid-cols-2 bg-slate-100 p-1">
+                <button type="button" onclick={() => floorSection = 'columns'} class="rounded-xl px-3 py-2.5 text-sm font-bold {floorSection === 'columns' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'}"><LayoutGrid class="mr-1 inline" size={15} /> Columns &amp; Seats</button>
+                <button type="button" onclick={() => floorSection = 'common'} class="rounded-xl px-3 py-2.5 text-sm font-bold {floorSection === 'common' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'}"><UsersRound class="mr-1 inline" size={15} /> Common Seats</button>
+              </div>
+              {#if floorSection === 'columns'}
+                <div class="grid gap-4 p-4">
+                  <form method="POST" action="?/addFloorColumn" class="grid gap-3">
+                    <input type="hidden" name="floorNumber" value={selectedFloor?.floorNumber ?? 0} /><h4 class="font-extrabold text-forest-950">Add column</h4>
+                    <label class="grid gap-1 text-xs font-bold">Number of seats<input name="seatCount" type="number" min="1" max="100" value="10" required class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal" /></label>
+                    <button class="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white"><Plus size={16} /> Add column</button>
+                  </form>
+                  <hr class="border-slate-100" />
+                  <form method="POST" action="?/updateFloorColumn" class="grid gap-3">
+                    <h4 class="font-extrabold text-forest-950">Update column seats</h4>
+                    <label class="grid gap-1 text-xs font-bold">Select column<select name="columnId" bind:value={selectedColumnId} required class="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">{#each selectedColumns as column}<option value={column.id}>{column.columnName} ({column.seatCount} seats)</option>{/each}</select></label>
+                    <label class="grid gap-1 text-xs font-bold">Seats<input name="seatCount" type="number" min="0" max="100" value={selectedColumn?.seatCount ?? 0} required class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal" /></label>
+                    <button disabled={!selectedColumn} class="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-900 disabled:opacity-50"><RefreshCw size={15} /> Update seats</button>
+                  </form>
+                </div>
+              {:else}
+                <div class="grid gap-3 p-4">
+                  <h4 class="font-extrabold text-forest-950">Shared/common seats</h4><p class="text-sm leading-5 text-slate-500">These seats increase floor capacity but aren’t assigned as numbered student seats.</p>
+                  <form method="POST" action="?/saveCommonSeats" class="grid gap-3"><input type="hidden" name="floorNumber" value={selectedFloor?.floorNumber ?? 0} /><label class="grid gap-1 text-xs font-bold">Common seats<input name="commonSeatCount" type="number" min="0" max="500" value={commonSeatCount} required class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal" /></label><button class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white">Save common seats</button></form>
+                  {#if commonSeatCount}<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">{#each Array.from({ length: Math.min(commonSeatCount, 24) }, (_, index) => index + 1) as seat}<div class="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700"><UsersRound size={14} class="text-emerald-700" /> Common {String(seat).padStart(2, '0')}</div>{/each}</div>{#if commonSeatCount > 24}<p class="text-xs text-slate-500">And {commonSeatCount - 24} more common seats.</p>{/if}{/if}
+                </div>
+              {/if}
+            </div>
+            <div class="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+              <h4 class="flex items-center gap-2 font-extrabold text-emerald-950"><Armchair size={19} /> Floor summary</h4>
+              <dl class="mt-3 grid gap-2 text-sm"><div class="flex justify-between"><dt>Total columns</dt><dd class="font-bold">{selectedColumns.length}</dd></div><div class="flex justify-between"><dt>Numbered seats</dt><dd class="font-bold">{selectedFloor?.seatCount ?? 0}</dd></div><div class="flex justify-between"><dt>Common seats</dt><dd class="font-bold">{commonSeatCount}</dd></div><div class="mt-1 flex justify-between border-t border-emerald-200 pt-2 text-base text-emerald-900"><dt class="font-extrabold">Total capacity</dt><dd class="font-black">{floorCapacity}</dd></div></dl>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-xs leading-5 text-slate-500">Student seat numbers keep their current floor numbering. To change a column’s size, move assigned students from that column and later columns first.</p></div>
+          </aside>
+        </div>
+      {:else}
+        <div class="grid min-h-48 place-items-center p-6 text-center"><div><Building2 class="mx-auto text-emerald-700" size={30} /><p class="mt-2 font-bold text-slate-800">Create your first floor</p><p class="mt-1 text-sm text-slate-500">Then add columns and numbered seats to match your library.</p></div></div>
+      {/if}
     </section>
 
     <section class="mt-6 rounded-3xl border border-emerald-950/10 bg-white p-6">

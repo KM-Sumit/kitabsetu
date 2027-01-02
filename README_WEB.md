@@ -127,6 +127,11 @@ approved slides. Apply the additive `homepage_slide_requests` migration before
 using those controls; it creates one new table and indexes without changing
 existing library, account, or student rows.
 
+The library floor setup stores individual columns and common-seat totals in
+`library_floor_columns`. Apply its additive migration before editing columns;
+existing floor capacity is copied into a first column and student seat numbers
+are preserved.
+
 ## Monitoring
 
 A separate, optional Dokploy Compose stack in `docker-compose.monitoring.yml`

@@ -3,7 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { db } from '$lib/server/db/client';
 import {
-  feePayments, homepageSlideRequests, libraryDocuments, libraryFloors, libraries, studentDocuments, students, users,
+  feePayments, homepageSlideRequests, libraryDocuments, libraryFloorColumns, libraryFloors, libraries, studentDocuments, students, users,
 } from '$lib/server/db/schema';
 import { roleHomePath } from '$lib/server/auth/roles';
 import { deleteFile, putFile } from '$lib/server/storage';
@@ -27,10 +27,13 @@ export const load: PageServerLoad = async ({ locals }) => {
   if (locals.user.role !== 'library_admin') redirect(303, roleHomePath(locals.user.role));
   try {
     const library = await libraryFor(locals.user.sub);
-    if (!library) return { user: locals.user, library: null, floors: [], members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: true };
-    const [floors, members, slideRequestResult, documents, studentDocs] = await Promise.all([
+    if (!library) return { user: locals.user, library: null, floors: [], floorColumns: [], floorColumnsAvailable: false, members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: true };
+    const [floors, floorColumnsResult, members, slideRequestResult, documents, studentDocs] = await Promise.all([
       db.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id)).orderBy(asc(libraryFloors.floorNumber)),
-      db.select({ id: students.id, name: users.name, mobile: users.mobile, status: students.status, floorNumber: students.floorNumber, seatNumber: students.seatNumber, fee: students.fee, aadhaarLast4: students.aadhaarLast4, parentMobile: students.parentMobile, emergencyMobile: students.emergencyMobile, membershipCode: students.membershipCode, membershipValidTill: students.membershipValidTill })
+      db.select().from(libraryFloorColumns).where(eq(libraryFloorColumns.libraryId, library.id)).orderBy(asc(libraryFloorColumns.columnNumber))
+        .then((rows) => ({ rows, available: true as const }))
+        .catch((error) => { console.error('Floor columns are unavailable:', error); return { rows: [], available: false as const }; }),
+      db.select({ id: students.id, name: users.name, mobile: users.mobile, status: students.status, floorNumber: students.floorNumber, seatNumber: students.seatNumber, seatShift: students.seatShift, fee: students.fee, aadhaarLast4: students.aadhaarLast4, parentMobile: students.parentMobile, emergencyMobile: students.emergencyMobile, membershipCode: students.membershipCode, membershipValidTill: students.membershipValidTill })
         .from(students).innerJoin(users, eq(users.id, students.userId)).where(eq(students.libraryId, library.id)).orderBy(asc(users.name)),
       db.select().from(homepageSlideRequests).where(eq(homepageSlideRequests.libraryId, library.id)).orderBy(desc(homepageSlideRequests.requestedAt)).limit(10)
         .then((rows) => ({ rows, available: true as const }))
@@ -47,10 +50,10 @@ export const load: PageServerLoad = async ({ locals }) => {
       }).from(studentDocuments).innerJoin(students, eq(students.id, studentDocuments.studentId))
         .where(eq(students.libraryId, library.id)).orderBy(desc(studentDocuments.createdAt)),
     ]);
-    return { user: locals.user, library, floors, members, documents, studentDocs, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available, serviceAvailable: true };
+    return { user: locals.user, library, floors, floorColumns: floorColumnsResult.rows, floorColumnsAvailable: floorColumnsResult.available, members, documents, studentDocs, slideRequests: slideRequestResult.rows, slideRequestsAvailable: slideRequestResult.available, serviceAvailable: true };
   } catch (error) {
     console.error('Library workspace load failed:', error);
-    return { user: locals.user, library: null, floors: [], members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: false };
+    return { user: locals.user, library: null, floors: [], floorColumns: [], floorColumnsAvailable: false, members: [], documents: [], studentDocs: [], slideRequests: [], slideRequestsAvailable: false, serviceAvailable: false };
   }
 };
 
@@ -101,41 +104,144 @@ export const actions: Actions = {
     return { slideRequestSuccess: 'Slide request sent for review.' };
   },
 
-  saveFloors: async ({ request, locals }) => {
+  createFloor: async ({ request, locals }) => {
     if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
-    let library;
-    try {
-      library = await libraryFor(locals.user.sub);
-    } catch (error) {
-      console.error('Library lookup for floor layout failed:', error);
-      return fail(503, { error: 'The floor layout could not be saved right now. Please try again.' });
-    }
+    const library = await libraryFor(locals.user.sub).catch(() => null);
     if (!library) return fail(404, { error: 'Library account not found.' });
     const form = await request.formData();
-    const count = Number(form.get('floorCount'));
-    const seatParts = String(form.get('seatCounts') || '').split(',').map((value) => value.trim());
-    const seatCounts = seatParts.map((value) => Number(value));
-    if (!Number.isInteger(count) || count < 1 || count > 20 || seatCounts.length !== count || seatParts.some((value) => !/^\d+$/.test(value)) || seatCounts.some((value) => !Number.isInteger(value) || value < 0 || value > 500)) {
-      return fail(400, { error: 'Enter 1–20 floors and one valid seat capacity per floor, separated by commas.' });
-    }
+    const name = String(form.get('floorName') ?? '').trim();
+    if (name.length < 2 || name.length > 48) return fail(400, { error: 'Enter a floor name between 2 and 48 characters.' });
     try {
       await db.transaction(async (tx) => {
-        const assigned = await tx.select({ floorNumber: students.floorNumber, seatNumber: students.seatNumber }).from(students).where(and(eq(students.libraryId, library.id), gt(students.seatNumber, 0)));
-        if (assigned.some((student) => student.floorNumber > count)) throw new FloorLayoutError('Move students off floors being removed before saving this layout.');
-        if (assigned.some((student) => student.seatNumber !== null && student.seatNumber > seatCounts[student.floorNumber - 1])) throw new FloorLayoutError('Increase that floor’s capacity or move its highest assigned seats before saving.');
-        await tx.delete(libraryFloors).where(and(eq(libraryFloors.libraryId, library.id), gt(libraryFloors.floorNumber, count)));
-        for (let index = 0; index < count; index += 1) {
-          const floorNumber = index + 1;
-          await tx.insert(libraryFloors).values({ id: `${library.id}:floor:${floorNumber}`, libraryId: library.id, floorNumber, floorName: floorNumber === 1 ? 'Ground floor' : `Floor ${floorNumber}`, seatCount: seatCounts[index] })
-            .onConflictDoUpdate({ target: [libraryFloors.libraryId, libraryFloors.floorNumber], set: { seatCount: seatCounts[index], floorName: floorNumber === 1 ? 'Ground floor' : `Floor ${floorNumber}` } });
-        }
-        await tx.update(libraries).set({ floorCount: count, seatCount: seatCounts.reduce((sum, value) => sum + value, 0) }).where(eq(libraries.id, library.id));
+        const existing = await tx.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id)).orderBy(asc(libraryFloors.floorNumber));
+        if (existing.length >= 20) throw new FloorLayoutError('A library can have up to 20 floors.');
+        const floorNumber = existing.length + 1;
+        await tx.insert(libraryFloors).values({ id: `${library.id}:floor:${floorNumber}`, libraryId: library.id, floorNumber, floorName: name, seatCount: 0 });
+        await tx.update(libraries).set({ floorCount: floorNumber }).where(eq(libraries.id, library.id));
       });
-      return { success: 'Floor layout saved.' };
+      return { success: 'Floor created. Add columns and seats to finish the layout.' };
+    } catch (cause) {
+      if (cause instanceof FloorLayoutError) return fail(400, { error: cause.message });
+      console.error('Floor creation failed:', cause);
+      return fail(503, { error: 'The floor could not be created right now.' });
+    }
+  },
+
+  addFloorColumn: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    const library = await libraryFor(locals.user.sub).catch(() => null);
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const floorNumber = Number(form.get('floorNumber'));
+    const seatCount = Number(form.get('seatCount'));
+    if (!Number.isInteger(floorNumber) || floorNumber < 1 || !Number.isInteger(seatCount) || seatCount < 1 || seatCount > 100) return fail(400, { error: 'Choose a floor and enter 1–100 seats for this column.' });
+    try {
+      await db.transaction(async (tx) => {
+        const floor = await tx.query.libraryFloors.findFirst({ where: and(eq(libraryFloors.libraryId, library.id), eq(libraryFloors.floorNumber, floorNumber)) });
+        if (!floor) throw new FloorLayoutError('Choose a floor that belongs to this library.');
+        const columns = await tx.select().from(libraryFloorColumns).where(eq(libraryFloorColumns.floorId, floor.id)).orderBy(asc(libraryFloorColumns.columnNumber));
+        if (columns.length >= 20) throw new FloorLayoutError('A floor can have up to 20 columns.');
+        if (floor.seatCount + seatCount > 500) throw new FloorLayoutError('A floor can have up to 500 numbered seats.');
+        const columnNumber = Math.max(0, ...columns.map((column) => column.columnNumber)) + 1;
+        await tx.insert(libraryFloorColumns).values({ id: `${floor.id}:column:${columnNumber}`, floorId: floor.id, libraryId: library.id, columnNumber, columnName: `C${columnNumber}`, seatCount });
+        const nextCount = floor.seatCount + seatCount;
+        await tx.update(libraryFloors).set({ seatCount: nextCount }).where(eq(libraryFloors.id, floor.id));
+        const allFloors = await tx.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id));
+        const commonColumns = await tx.select().from(libraryFloorColumns).where(and(eq(libraryFloorColumns.libraryId, library.id), eq(libraryFloorColumns.columnNumber, 0)));
+        await tx.update(libraries).set({ seatCount: allFloors.reduce((sum, row) => sum + row.seatCount, 0) + commonColumns.reduce((sum, row) => sum + row.seatCount, 0) }).where(eq(libraries.id, library.id));
+      });
+      return { success: 'Column added to the floor.' };
+    } catch (cause) {
+      if (cause instanceof FloorLayoutError) return fail(400, { error: cause.message });
+      console.error('Floor column creation failed:', cause);
+      return fail(503, { error: 'The column could not be added right now.' });
+    }
+  },
+
+  updateFloorColumn: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    const library = await libraryFor(locals.user.sub).catch(() => null);
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const columnId = String(form.get('columnId') ?? '');
+    const seatCount = Number(form.get('seatCount'));
+    if (!columnId || !Number.isInteger(seatCount) || seatCount < 0 || seatCount > 100) return fail(400, { error: 'Enter a column seat count from 0 to 100.' });
+    try {
+      await db.transaction(async (tx) => {
+        const column = await tx.query.libraryFloorColumns.findFirst({ where: and(eq(libraryFloorColumns.id, columnId), eq(libraryFloorColumns.libraryId, library.id)) });
+        if (!column) throw new FloorLayoutError('Choose a column in this library.');
+        const floor = await tx.query.libraryFloors.findFirst({ where: eq(libraryFloors.id, column.floorId) });
+        if (!floor) throw new FloorLayoutError('The selected floor no longer exists.');
+        const columns = await tx.select().from(libraryFloorColumns).where(eq(libraryFloorColumns.floorId, floor.id)).orderBy(asc(libraryFloorColumns.columnNumber));
+        const previousSeats = columns.filter((item) => item.columnNumber < column.columnNumber).reduce((sum, item) => sum + item.seatCount, 0);
+        const delta = seatCount - column.seatCount;
+        const assignments = await tx.select({ seatNumber: students.seatNumber }).from(students).where(and(eq(students.libraryId, library.id), eq(students.floorNumber, floor.floorNumber), gt(students.seatNumber, 0)));
+        if (assignments.some((student) => student.seatNumber !== null && student.seatNumber > previousSeats)) throw new FloorLayoutError('Move assigned students from this and later columns before changing this column’s seat count.');
+        if (floor.seatCount + delta > 500) throw new FloorLayoutError('A floor can have up to 500 numbered seats.');
+        await tx.update(libraryFloorColumns).set({ seatCount }).where(eq(libraryFloorColumns.id, column.id));
+        await tx.update(libraryFloors).set({ seatCount: floor.seatCount + delta }).where(eq(libraryFloors.id, floor.id));
+        const allFloors = await tx.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id));
+        const commonColumns = await tx.select().from(libraryFloorColumns).where(and(eq(libraryFloorColumns.libraryId, library.id), eq(libraryFloorColumns.columnNumber, 0)));
+        await tx.update(libraries).set({ seatCount: allFloors.reduce((sum, row) => sum + row.seatCount, 0) + commonColumns.reduce((sum, row) => sum + row.seatCount, 0) }).where(eq(libraries.id, library.id));
+      });
+      return { success: 'Column seat count updated.' };
     } catch (cause) {
       if (cause instanceof FloorLayoutError) return fail(409, { error: cause.message });
-      console.error('Floor layout save failed:', cause);
-      return fail(503, { error: 'The floor layout could not be saved right now. Please try again.' });
+      console.error('Floor column update failed:', cause);
+      return fail(503, { error: 'The column could not be updated right now.' });
+    }
+  },
+
+  saveCommonSeats: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    const library = await libraryFor(locals.user.sub).catch(() => null);
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const floorNumber = Number(form.get('floorNumber'));
+    const commonSeatCount = Number(form.get('commonSeatCount'));
+    if (!Number.isInteger(floorNumber) || floorNumber < 1 || !Number.isInteger(commonSeatCount) || commonSeatCount < 0 || commonSeatCount > 500) return fail(400, { error: 'Enter between 0 and 500 common seats.' });
+    try {
+      await db.transaction(async (tx) => {
+        const floor = await tx.query.libraryFloors.findFirst({ where: and(eq(libraryFloors.libraryId, library.id), eq(libraryFloors.floorNumber, floorNumber)) });
+        if (!floor) throw new FloorLayoutError('Choose a floor that belongs to this library.');
+        await tx.insert(libraryFloorColumns).values({ id: `${floor.id}:column:common`, floorId: floor.id, libraryId: library.id, columnNumber: 0, columnName: 'Common', seatCount: commonSeatCount })
+          .onConflictDoUpdate({ target: [libraryFloorColumns.floorId, libraryFloorColumns.columnNumber], set: { seatCount: commonSeatCount, columnName: 'Common' } });
+        const allFloors = await tx.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id));
+        const commonColumns = await tx.select().from(libraryFloorColumns).where(and(eq(libraryFloorColumns.libraryId, library.id), eq(libraryFloorColumns.columnNumber, 0)));
+        await tx.update(libraries).set({ seatCount: allFloors.reduce((sum, row) => sum + row.seatCount, 0) + commonColumns.reduce((sum, row) => sum + row.seatCount, 0) }).where(eq(libraries.id, library.id));
+      });
+      return { success: 'Common seat count updated.' };
+    } catch (cause) {
+      if (cause instanceof FloorLayoutError) return fail(400, { error: cause.message });
+      console.error('Common seat update failed:', cause);
+      return fail(503, { error: 'Common seats could not be updated right now.' });
+    }
+  },
+
+  deleteFloor: async ({ request, locals }) => {
+    if (!locals.user || locals.user.role !== 'library_admin') return fail(403, { error: 'Library access is required.' });
+    const library = await libraryFor(locals.user.sub).catch(() => null);
+    if (!library) return fail(404, { error: 'Library account not found.' });
+    const form = await request.formData();
+    const floorNumber = Number(form.get('floorNumber'));
+    try {
+      await db.transaction(async (tx) => {
+        const floors = await tx.select().from(libraryFloors).where(eq(libraryFloors.libraryId, library.id)).orderBy(asc(libraryFloors.floorNumber));
+        const floor = floors.find((item) => item.floorNumber === floorNumber);
+        if (!floor || floorNumber !== floors.length) throw new FloorLayoutError('Remove the highest floor first so student floor numbers stay stable.');
+        const assigned = await tx.select({ id: students.id }).from(students).where(and(eq(students.libraryId, library.id), eq(students.floorNumber, floorNumber), gt(students.seatNumber, 0)));
+        if (assigned.length) throw new FloorLayoutError('Move all students off this floor before deleting it.');
+        await tx.delete(libraryFloorColumns).where(eq(libraryFloorColumns.floorId, floor.id));
+        await tx.delete(libraryFloors).where(eq(libraryFloors.id, floor.id));
+        const remaining = floors.slice(0, -1);
+        const commonColumns = await tx.select().from(libraryFloorColumns).where(and(eq(libraryFloorColumns.libraryId, library.id), eq(libraryFloorColumns.columnNumber, 0)));
+        await tx.update(libraries).set({ floorCount: remaining.length, seatCount: remaining.reduce((sum, row) => sum + row.seatCount, 0) + commonColumns.filter((column) => column.floorId !== floor.id).reduce((sum, row) => sum + row.seatCount, 0) }).where(eq(libraries.id, library.id));
+      });
+      return { success: 'Floor removed.' };
+    } catch (cause) {
+      if (cause instanceof FloorLayoutError) return fail(409, { error: cause.message });
+      console.error('Floor removal failed:', cause);
+      return fail(503, { error: 'The floor could not be removed right now.' });
     }
   },
 

@@ -22,6 +22,13 @@
       "when": 1798790592353,
       "tag": "0002_mobile_student_app",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798872455420,
+      "tag": "0003_library_floor_columns",
+      "breakpoints": true
     }
   ]
 }

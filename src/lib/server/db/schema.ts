@@ -67,6 +67,18 @@ export const libraryFloors = libraryApp.table('library_floors', {
   seatCount: integer('seat_count').notNull(),
 }, (t) => [uniqueIndex('library_floors_number_unique').on(t.libraryId, t.floorNumber)]);
 
+export const libraryFloorColumns = libraryApp.table('library_floor_columns', {
+  id: text('id').primaryKey(),
+  floorId: text('floor_id').notNull().references(() => libraryFloors.id),
+  libraryId: text('library_id').notNull().references(() => libraries.id),
+  columnNumber: integer('column_number').notNull(),
+  columnName: text('column_name').notNull(),
+  seatCount: integer('seat_count').notNull(),
+}, (t) => [
+  uniqueIndex('library_floor_columns_number_unique').on(t.floorId, t.columnNumber),
+  index('library_floor_columns_library_idx').on(t.libraryId, t.floorId),
+]);
+
 export const subscriptions = libraryApp.table('subscriptions', {
   id: text('id').primaryKey(),
   libraryId: text('library_id').notNull().references(() => libraries.id),
