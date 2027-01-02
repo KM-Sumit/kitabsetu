@@ -113,6 +113,22 @@ export async function getAttendancePercent(studentId: string): Promise<number> {
   return Math.min(100, Math.round((days / 30) * 100));
 }
 
+export async function getAttendanceStreak(studentId: string): Promise<number> {
+  const rows = await db.select({ checkInAt: attendance.checkInAt })
+    .from(attendance)
+    .where(eq(attendance.studentId, studentId));
+  const attendedDays = new Set(rows.map((row) => dateInIndia(row.checkInAt)));
+  const cursor = new Date(`${dateInIndia()}T12:00:00.000Z`);
+  if (!attendedDays.has(cursor.toISOString().slice(0, 10))) cursor.setUTCDate(cursor.getUTCDate() - 1);
+
+  let streak = 0;
+  while (attendedDays.has(cursor.toISOString().slice(0, 10))) {
+    streak += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
+}
+
 export type LibraryDocumentView = {
   id: string; title: string; category: string; originalName: string; mimeType: string; sizeBytes: number; createdAt: string;
 };
@@ -141,11 +157,12 @@ export async function getStudentNotices(studentId: string, libraryId: string) {
 export async function getStudentDashboard(userId: string) {
   const context = await getStudentContext(userId);
   if (!context) return null;
-  const [fee, attendancePercent, documents, noticesList] = await Promise.all([
+  const [fee, attendancePercent, attendanceStreak, documents, noticesList] = await Promise.all([
     getStudentFeeSummary(context.student),
     getAttendancePercent(context.student.id),
+    getAttendanceStreak(context.student.id),
     listLibraryDocuments(context.library.id),
     getStudentNotices(context.student.id, context.library.id),
   ]);
-  return { ...context, fee, attendancePercent, documents, notices: noticesList };
+  return { ...context, fee, attendancePercent, attendanceStreak, documents, notices: noticesList };
 }

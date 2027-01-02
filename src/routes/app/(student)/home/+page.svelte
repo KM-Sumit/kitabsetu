@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     ArrowRight, Bell, BookOpen, CalendarCheck, ChevronRight, FileText, FolderOpen,
-    IndianRupee, Info, Menu, UserRound, Wallet, X,
+    Flame, IndianRupee, Info, Menu, Sparkles, UserRound, Wallet, X,
   } from 'lucide-svelte';
   import Logo from '$lib/components/app/Logo.svelte';
   import DocumentRow from '$lib/components/app/DocumentRow.svelte';
@@ -119,6 +119,24 @@
           <span class="stat-value stat-value-sm">Timing &amp; Rules</span>
         </a>
       </div>
+
+      <section class="home-highlight streak-highlight" aria-label="Attendance streak">
+        <span class="highlight-icon streak-icon"><Flame size={23} strokeWidth={2.2} /></span>
+        <div class="highlight-copy">
+          <h2>Attendance streak</h2>
+          <p>{data.attendanceStreak ? `${data.attendanceStreak} ${data.attendanceStreak === 1 ? 'day' : 'days'} in a row. Keep your routine going.` : 'Check in on consecutive days to start a streak.'}</p>
+        </div>
+        <strong class="streak-count"><span>{data.attendanceStreak}</span><small>days</small></strong>
+      </section>
+
+      <section class="home-highlight thought-highlight" aria-label="Today’s thought">
+        <span class="highlight-icon thought-icon"><Sparkles size={21} strokeWidth={2.1} /></span>
+        <div class="highlight-copy">
+          <h2>Today’s thought</h2>
+          <p>“Dream is not that which you see while sleeping, it is something that does not let you sleep.”</p>
+          <small>— A. P. J. Abdul Kalam</small>
+        </div>
+      </section>
 
       <section class="latest-section">
         <div class="latest-head">
@@ -244,6 +262,19 @@
   .stat-card strong { font-size: 12.5px; font-weight: 700; color: #263a2c; line-height: 1.25; }
   .stat-value { margin-top: 3px; font-size: 15.5px; font-weight: 800; letter-spacing: -0.015em; color: #12261a; }
   .stat-value-sm { font-size: 12.5px; font-weight: 700; color: #3d5344; }
+  .home-highlight { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid #dceae0; border-radius: 16px; }
+  .streak-highlight { margin-top: 14px; background: #fff5ed; border-color: #f5d0b3; }
+  .thought-highlight { margin-top: 10px; background: #eef8f0; }
+  .highlight-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 13px; }
+  .streak-icon { background: #ffe5d1; color: #e66c17; }
+  .thought-icon { background: #fff; color: #0c7a39; }
+  .highlight-copy { min-width: 0; flex: 1; }
+  .highlight-copy h2 { margin: 0; font-size: 14px; font-weight: 800; color: #183221; }
+  .highlight-copy p { margin: 3px 0 0; color: #5b6d60; font-size: 11.5px; line-height: 1.45; }
+  .highlight-copy small { display: block; margin-top: 4px; color: #5b6d60; font-size: 10.5px; font-weight: 700; }
+  .streak-count { display: flex; flex: none; flex-direction: column; align-items: center; color: #df6516; line-height: 1; }
+  .streak-count span { font-size: 27px; font-weight: 900; }
+  .streak-count small { margin-top: 3px; color: #8d5d3b; font-size: 10px; font-weight: 700; }
   .latest-section { margin-top: 22px; }
   .latest-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
   .latest-head h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.015em; color: #111c15; }
